@@ -6,13 +6,14 @@ import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
 
-// LG wall oven reporting modelName "WLREN6321" (deviceType 301, LG's "NovabasicElec" Signature oven).
+// LG electric range reporting modelName "WLREN6321" (deviceType 301, LG's "NovabasicElec" Signature oven).
 //
 // It sends 0x40 0xEC status frames: a previous and a current 115-byte record, the current one last.
 // Every offset below was read off captures of the physical panel (door, timer and each of the six
 // cook modes). The record is much larger than the ranges' 62 bytes and its layout differs from them,
-// so the sibling handlers' offsets do not apply. Cooking stays read-only (remote start is interlocked);
-// the Preference screen settings are read back from the record and written like the LG app does.
+// so the sibling handlers' offsets do not apply. Only the oven part is decoded so far, not the cooktop.
+// Cooking stays read-only (remote start is interlocked); the Preference settings are read back from the
+// record and written like the LG app does.
 
 const CLASS_BYTE = 0x40
 const STATUS_RECORD_LENGTH = 115
@@ -78,7 +79,7 @@ export default class Device extends AABBDevice {
         super(HA, thinq, false)
         this.setConfig(
             allowExtendedType({
-                ...HADevice.config(meta, { name: 'LG Wall Oven' }),
+                ...HADevice.config(meta, { name: 'LG Electric Range' }),
                 components: {
                     oven_status: {
                         platform: 'sensor',
