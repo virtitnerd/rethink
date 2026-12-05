@@ -16,6 +16,9 @@ import { Enum } from '@/util/enum'
 const CLASS_BYTE = 0x40
 const STATUS_RECORD_LENGTH = 115
 
+// The same status query LG's cloud sends the other ovens. This one answers it with a single 0x40 0xEB record.
+const STATUS_QUERY = 'f0ed114101000000181a0207080c14191a1e262b30353a00000000000000000000000000'
+
 const DOOR_FLAGS_OFFSET = 11
 const DOOR_OPEN_MASK = 0x08
 const STATE_OFFSET = 14
@@ -95,6 +98,10 @@ export default class Device extends AABBDevice {
                 },
             }),
         )
+    }
+
+    start() {
+        this.send(Buffer.from(STATUS_QUERY, 'hex'))
     }
 
     processAABB(buf: Buffer) {
