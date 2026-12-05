@@ -62,6 +62,7 @@ import S5MPC from './devices/S5MPC'
 import Dev_1WPD6CMIDR__3 from './devices/1WPD6CMIDR__3'
 import WFV474PGV from './devices/WFV474PGV'
 import WLREL6323S from './devices/WLREL6323S'
+import WLREN6321 from './devices/WLREN6321'
 import D0211 from './devices/D0211'
 import D2201 from './devices/D2201'
 import { Device as T1Device } from './thinq1/device'
@@ -140,6 +141,7 @@ const t2deviceTypes: Record<string, T2Factory> = {
     '1WPD6CMIDR__3': Dev_1WPD6CMIDR__3, // LG WD722RH water purifier
     WFV474PGV, // LG double oven/range
     WLREL6323S, // LG LREL6323S single-oven electric range
+    WLREN6321, // LG wall oven (Signature), 115-byte status records
     D0211, // LG ThinQ dishwasher (deviceType 204), DB365TXS / DBC435TSL.AASQEIS
     RC90U2_WW, // LG RC9DN9029 heat pump dryer (EU), same AABB dialect as the two dryers above but with the 25-byte EU record layout
 
