@@ -36,6 +36,8 @@ const COOKTOP_BEEPER_VOLUME_OFFSET = 9 // the cooktop on-alert volume
 
 const DOOR_FLAGS_OFFSET = 11
 const DOOR_OPEN_MASK = 0x08
+// Set while the panel's Remote Start button is on, which the oven needs before it accepts a remote cook.
+const REMOTE_START_MASK = 0x10
 // Set while any burner is on; the record says nothing about which burner or its level.
 const COOKTOP_ON_OFFSET = 60
 const STATE_OFFSET = 14
@@ -159,6 +161,15 @@ export default class Device extends AABBDevice {
                         name: 'Oven Door',
                         payload_on: 'ON',
                         payload_off: 'OFF',
+                    },
+                    remote_start: {
+                        platform: 'binary_sensor',
+                        icon: 'mdi:remote',
+                        unique_id: '$deviceid-remote_start',
+                        state_topic: '$this/remote_start',
+                        payload_on: 'ON',
+                        payload_off: 'OFF',
+                        name: 'Remote Start Ready',
                     },
                     cooktop_on: {
                         platform: 'binary_sensor',
@@ -301,6 +312,7 @@ export default class Device extends AABBDevice {
         this.publishProperty('oven_temperature', temperature === 0 ? undefined : temperature)
 
         const doorOpen = (current[DOOR_FLAGS_OFFSET] & DOOR_OPEN_MASK) !== 0
+        this.publishProperty('remote_start', (current[DOOR_FLAGS_OFFSET] & REMOTE_START_MASK) !== 0 ? 'ON' : 'OFF')
         this.publishProperty('cooktop_on', current[COOKTOP_ON_OFFSET] ? 'ON' : 'OFF')
         this.publishProperty('oven_door', doorOpen ? 'ON' : 'OFF')
 
