@@ -2,7 +2,7 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert/strict'
 import DUT from '@/cloud/devices/WLREN6321'
 import type { Metadata } from '@/cloud/thinq'
-import { MockHAConnection, MockThinq2Device, buf } from '@/tests/helpers/mocks'
+import { MockHAConnection, MockThinq2Device, buf, hex } from '@/tests/helpers/mocks'
 
 const DEVICE_ID = 'test-id'
 const MODEL_ID = 'WLREN6321'
@@ -10,6 +10,10 @@ const META: Metadata = { modelId: MODEL_ID, modelName: MODEL_ID, swVersion: '201
 
 // Real WLREN6321 status frames captured on 2026-12-04 while operating the oven's front panel.
 // Each 0x40 0xEC frame holds a previous and a current 115-byte record; the current one is decoded.
+// Answer to the status query: a single 0x40 0xEB record, idle with the door open.
+const STATUS_QUERY_REPLY = buf(
+    'AA7940EB030100000001020000020008000300000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000D5BB',
+)
 const DOOR_OPEN_IDLE = buf(
     'AAEC40EC030100000001020000020008000500000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001020000020008000300000000000000000000000000000000001E00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007DBB',
 )
@@ -74,6 +78,26 @@ describe(MODEL_ID, () => {
         assert.equal(components.oven_set_temperature.unit_of_measurement, '°F')
         assert.equal(components.oven_door.device_class, 'door')
         for (const c of Object.values(components)) assert.equal(c.command_topic, undefined)
+    })
+
+    test('start sends the status query', () => {
+        const { thinq, dev } = makeDevice()
+        thinq.resetRecorder()
+        dev.start()
+        assert.equal(
+            hex(thinq.outbox[0]),
+            'AA28F0ED114101000000181A0207080C14191A1E262B30353A00000000000000000000000000F3BB',
+        )
+    })
+
+    test('decodes the single-record reply to the status query', () => {
+        assert.deepEqual(decode(STATUS_QUERY_REPLY), {
+            oven_status: 'Idle',
+            oven_mode: 'None',
+            oven_set_temperature: 'None',
+            oven_door: 'ON',
+            timer: '00:00:00',
+        })
     })
 
     test('idle with the door open', () => {
