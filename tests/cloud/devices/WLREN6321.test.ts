@@ -46,6 +46,13 @@ const COOK_TIME_SET = buf(
 const COOK_TIME_RUNNING = buf(
     'AAEC40EC03010000000100000002000000030201293B000001015E015E00002000000012000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003010000000100000002000000030201283B000001015E015E000020000000120000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000D0BB',
 )
+// The panel's Remote Start button pressed on, then off five seconds later (2026-12-05).
+const REMOTE_START_ON = buf(
+    'AAEC40EC030100000001000000020008000300000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020018000300000000000000000000000000000000001F000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000066BB',
+)
+const REMOTE_START_OFF = buf(
+    'AAEC40EC030100000001000000020018000300000000000000000000000000000000001F0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020008000300000000000000000000000000000000001E000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000066BB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -189,6 +196,7 @@ describe(MODEL_ID, () => {
             oven_set_temperature: 'None',
             oven_door: 'ON',
             cooktop_on: 'OFF',
+            remote_start: 'OFF',
             cook_time_remaining: '00:00:00',
             oven_temperature: 'None',
             ...SETTINGS,
@@ -203,6 +211,7 @@ describe(MODEL_ID, () => {
             oven_set_temperature: 'None',
             oven_door: 'ON',
             cooktop_on: 'OFF',
+            remote_start: 'OFF',
             cook_time_remaining: '00:00:00',
             oven_temperature: 'None',
             ...SETTINGS,
@@ -226,6 +235,7 @@ describe(MODEL_ID, () => {
             oven_temperature: 100,
             oven_door: 'OFF',
             cooktop_on: 'OFF',
+            remote_start: 'OFF',
             cook_time_remaining: '00:00:00',
             ...SETTINGS,
             timer: '00:00:00',
@@ -259,6 +269,7 @@ describe(MODEL_ID, () => {
             oven_set_temperature: 'None',
             oven_door: 'ON',
             cooktop_on: 'OFF',
+            remote_start: 'OFF',
             cook_time_remaining: '00:00:00',
             oven_temperature: 'None',
             ...SETTINGS,
@@ -300,6 +311,12 @@ describe(MODEL_ID, () => {
         assert.equal(decode(COOK_TIME_SET).cook_time_remaining, '01:00:00')
         assert.equal(decode(COOK_TIME_RUNNING).cook_time_remaining, '00:59:40')
         assert.equal(decode(DOOR_CLOSED_IDLE).cook_time_remaining, '00:00:00')
+    })
+
+    test('the Remote Start button is read from the door flags byte', () => {
+        assert.equal(decode(REMOTE_START_ON).remote_start, 'ON')
+        assert.equal(decode(REMOTE_START_OFF).remote_start, 'OFF')
+        assert.equal(decode(DOOR_CLOSED_IDLE).remote_start, 'OFF')
     })
 
     test('the cooktop flag follows any burner being on', () => {
