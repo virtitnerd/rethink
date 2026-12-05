@@ -11,13 +11,21 @@ import { Enum } from '@/util/enum'
 // It sends 0x40 0xEC status frames: a previous and a current 115-byte record, the current one last.
 // Every offset below was read off captures of the physical panel (door, timer and each of the six
 // cook modes). The record is much larger than the ranges' 62 bytes and its layout differs from them,
-// so the sibling handlers' offsets do not apply. Read-only: the oven's remote start is interlocked.
+// so the sibling handlers' offsets do not apply. Cooking stays read-only (remote start is interlocked);
+// the Preference screen settings are read back from the record and written like the LG app does.
 
 const CLASS_BYTE = 0x40
 const STATUS_RECORD_LENGTH = 115
 
 // The same status query LG's cloud sends the other ovens. This one answers it with a single 0x40 0xEB record.
 const STATUS_QUERY = 'f0ed114101000000181a0207080c14191a1e262b30353a00000000000000000000000000'
+
+// Preference settings, as the status record reports them.
+const AUTO_CONVERSION_OFFSET = 1
+const TEMPERATURE_UNIT_OFFSET = 2
+const TEMPERATURE_ADJUSTMENT_OFFSET = 3 // signed degrees F
+const PREHEAT_ALARM_LIGHT_OFFSET = 5
+const BEEPER_VOLUME_OFFSET = 6
 
 const DOOR_FLAGS_OFFSET = 11
 const DOOR_OPEN_MASK = 0x08
@@ -44,6 +52,26 @@ const OVEN_MODES = Enum.of({
     Warm: 0x08,
     'Air Fry': 0x10,
 })
+
+// The app writes every Preference row in one frame (F0 43 21 0E, 14 bytes, then a fixed 15-byte tail) and
+// marks each row it leaves alone with 0x80. These are the payload indexes of the rows handled here.
+const PREFERENCE_PREFIX = Buffer.from([0xf0, 0x43, 0x21, 0x0e])
+const PREFERENCE_NO_CHANGE = 0x80
+const PREFERENCE_ROWS = 14
+const PREFERENCE_FF_INDEX = 11
+const PREFERENCE_TAIL = Buffer.from('800000808080808000000000000080', 'hex')
+const AUTO_CONVERSION_INDEX = 3
+const TEMPERATURE_ADJUSTMENT_UNIT_INDEX = 4 // 0 = degrees F; the record always reports F
+const TEMPERATURE_ADJUSTMENT_INDEX = 5
+const PREHEAT_ALARM_LIGHT_INDEX = 7
+const BEEPER_VOLUME_INDEX = 8
+const TEMPERATURE_UNIT_INDEX = 9
+
+const BEEPER_VOLUMES = Enum.of({ High: 0x02, Low: 0x01, Mute: 0x00 })
+// The display unit only; the status record keeps reporting degrees F.
+const TEMPERATURE_UNITS = Enum.of({ '°F': 0x00, '°C': 0x01 })
+const MIN_TEMPERATURE_ADJUSTMENT = -35
+const MAX_TEMPERATURE_ADJUSTMENT = 35
 
 export default class Device extends AABBDevice {
     constructor(HA: Connection, thinq: Thinq2Device, meta: Metadata) {
@@ -95,6 +123,58 @@ export default class Device extends AABBDevice {
                         state_topic: '$this/timer',
                         name: 'Timer',
                     },
+                    beeper_volume: {
+                        platform: 'select',
+                        icon: 'mdi:volume-high',
+                        unique_id: '$deviceid-beeper_volume',
+                        state_topic: '$this/beeper_volume',
+                        command_topic: '$this/beeper_volume/set',
+                        options: BEEPER_VOLUMES.options,
+                        name: 'Beeper Volume',
+                    },
+                    preheat_alarm_light: {
+                        platform: 'switch',
+                        icon: 'mdi:lightbulb-on-outline',
+                        unique_id: '$deviceid-preheat_alarm_light',
+                        state_topic: '$this/preheat_alarm_light',
+                        command_topic: '$this/preheat_alarm_light/set',
+                        payload_on: 'ON',
+                        payload_off: 'OFF',
+                        name: 'Preheating Alarm Light',
+                    },
+                    temperature_unit: {
+                        platform: 'select',
+                        icon: 'mdi:thermometer',
+                        unique_id: '$deviceid-temperature_unit',
+                        state_topic: '$this/temperature_unit',
+                        command_topic: '$this/temperature_unit/set',
+                        options: TEMPERATURE_UNITS.options,
+                        name: 'Temperature Unit',
+                    },
+                    auto_conversion: {
+                        platform: 'switch',
+                        icon: 'mdi:thermometer-auto',
+                        unique_id: '$deviceid-auto_conversion',
+                        state_topic: '$this/auto_conversion',
+                        command_topic: '$this/auto_conversion/set',
+                        payload_on: 'ON',
+                        payload_off: 'OFF',
+                        name: 'Auto Conversion',
+                    },
+                    temperature_adjustment: {
+                        platform: 'number',
+                        device_class: 'temperature',
+                        icon: 'mdi:thermometer-plus',
+                        unique_id: '$deviceid-temperature_adjustment',
+                        state_topic: '$this/temperature_adjustment',
+                        command_topic: '$this/temperature_adjustment/set',
+                        unit_of_measurement: '°F',
+                        min: MIN_TEMPERATURE_ADJUSTMENT,
+                        max: MAX_TEMPERATURE_ADJUSTMENT,
+                        step: 1,
+                        mode: 'box',
+                        name: 'Temperature Adjustment',
+                    },
                 },
             }),
         )
@@ -121,12 +201,55 @@ export default class Device extends AABBDevice {
         const doorOpen = (current[DOOR_FLAGS_OFFSET] & DOOR_OPEN_MASK) !== 0
         this.publishProperty('oven_door', doorOpen ? 'ON' : 'OFF')
 
+        this.publishProperty('beeper_volume', BEEPER_VOLUMES.map(current[BEEPER_VOLUME_OFFSET]))
+        this.publishProperty('preheat_alarm_light', current[PREHEAT_ALARM_LIGHT_OFFSET] ? 'ON' : 'OFF')
+        this.publishProperty('temperature_unit', TEMPERATURE_UNITS.map(current[TEMPERATURE_UNIT_OFFSET]))
+        this.publishProperty('auto_conversion', current[AUTO_CONVERSION_OFFSET] ? 'ON' : 'OFF')
+        this.publishProperty('temperature_adjustment', current.readInt8(TEMPERATURE_ADJUSTMENT_OFFSET))
+
         this.publishProperty(
             'timer',
             [current[TIMER_HOURS_OFFSET], current[TIMER_MINUTES_OFFSET], current[TIMER_SECONDS_OFFSET]]
                 .map((v) => String(v).padStart(2, '0'))
                 .join(':'),
         )
+    }
+
+    setProperty(prop: string, mqttValue: string) {
+        const payload = Device.preferencePayload()
+        if (prop === 'beeper_volume') {
+            const volume = BEEPER_VOLUMES.unmap(mqttValue)
+            if (volume === undefined) return
+            payload[BEEPER_VOLUME_INDEX] = volume
+        } else if (prop === 'temperature_unit') {
+            const unit = TEMPERATURE_UNITS.unmap(mqttValue)
+            if (unit === undefined) return
+            payload[TEMPERATURE_UNIT_INDEX] = unit
+        } else if (prop === 'preheat_alarm_light' || prop === 'auto_conversion') {
+            if (mqttValue !== 'ON' && mqttValue !== 'OFF') return
+            const index = prop === 'auto_conversion' ? AUTO_CONVERSION_INDEX : PREHEAT_ALARM_LIGHT_INDEX
+            payload[index] = mqttValue === 'ON' ? 1 : 0
+        } else if (prop === 'temperature_adjustment') {
+            const degrees = Number(mqttValue)
+            if (
+                !Number.isInteger(degrees) ||
+                degrees < MIN_TEMPERATURE_ADJUSTMENT ||
+                degrees > MAX_TEMPERATURE_ADJUSTMENT
+            )
+                return
+            payload[TEMPERATURE_ADJUSTMENT_UNIT_INDEX] = 0
+            payload[TEMPERATURE_ADJUSTMENT_INDEX] = degrees & 0xff
+        } else {
+            this.log('unknown property', prop)
+            return
+        }
+        this.send(Buffer.concat([PREFERENCE_PREFIX, payload]))
+    }
+
+    static preferencePayload() {
+        const rows = Buffer.alloc(PREFERENCE_ROWS, PREFERENCE_NO_CHANGE)
+        rows[PREFERENCE_FF_INDEX] = 0xff
+        return Buffer.concat([rows, PREFERENCE_TAIL])
     }
 
     // HA rejects any value outside the declared options, so an undecoded byte is published as
