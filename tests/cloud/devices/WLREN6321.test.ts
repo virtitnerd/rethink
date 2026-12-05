@@ -14,6 +14,13 @@ const META: Metadata = { modelId: MODEL_ID, modelName: MODEL_ID, swVersion: '201
 const STATUS_QUERY_REPLY = buf(
     'AA7940EB030100000001020000020008000300000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000D5BB',
 )
+// Captured 2026-12-05 turning burners on and off: only this aggregate flag changed, never a per-burner field.
+const COOKTOP_ON = buf(
+    'AAEC40EC030100000001000000020008000300000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020008000300000000000000000000000000000000001A00000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004ABB',
+)
+const COOKTOP_OFF = buf(
+    'AAEC40EC030100000001000000020008000300000000000000000000000000000000001A0000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020008000300000000000000000000000000000000001E00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004ABB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -156,6 +163,7 @@ describe(MODEL_ID, () => {
             oven_mode: 'None',
             oven_set_temperature: 'None',
             oven_door: 'ON',
+            cooktop_on: 'OFF',
             ...SETTINGS,
             timer: '00:00:00',
         })
@@ -167,6 +175,7 @@ describe(MODEL_ID, () => {
             oven_mode: 'None',
             oven_set_temperature: 'None',
             oven_door: 'ON',
+            cooktop_on: 'OFF',
             ...SETTINGS,
             timer: '00:00:00',
         })
@@ -186,6 +195,7 @@ describe(MODEL_ID, () => {
             oven_mode: 'Bake',
             oven_set_temperature: 350,
             oven_door: 'OFF',
+            cooktop_on: 'OFF',
             ...SETTINGS,
             timer: '00:00:00',
         })
@@ -217,6 +227,7 @@ describe(MODEL_ID, () => {
             oven_mode: 'None',
             oven_set_temperature: 'None',
             oven_door: 'ON',
+            cooktop_on: 'OFF',
             ...SETTINGS,
             timer: '00:00:00',
         })
@@ -237,6 +248,12 @@ describe(MODEL_ID, () => {
             for (const [key, value] of Object.entries(expected[name as keyof typeof SETTING_FRAMES]))
                 assert.equal(props[key], value, name)
         }
+    })
+
+    test('the cooktop flag follows any burner being on', () => {
+        assert.equal(decode(COOKTOP_ON).cooktop_on, 'ON')
+        assert.equal(decode(COOKTOP_OFF).cooktop_on, 'OFF')
+        assert.equal(decode(DOOR_CLOSED_IDLE).cooktop_on, 'OFF')
     })
 
     test('the clock flags are read from byte 0', () => {
