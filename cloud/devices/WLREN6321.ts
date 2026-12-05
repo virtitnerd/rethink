@@ -57,10 +57,13 @@ const TIMER_MINUTES_OFFSET = 29
 const TIMER_HOURS_OFFSET = 30
 
 // The oven goes straight to Cooking for Broil, Warm and Air Fry and to Preheating for the baking modes.
+// Cooling and Cleaning, and the two clean modes, are taken from the sibling WLREL6323S; this oven has not shown them yet.
 const OVEN_STATES = Enum.of({
     Idle: 0x00,
     Preheating: 0x01,
     Cooking: 0x02,
+    Cooling: 0x04,
+    Cleaning: 0x09,
 })
 const OVEN_MODES = Enum.of({
     None: 0x00,
@@ -69,6 +72,8 @@ const OVEN_MODES = Enum.of({
     'Convection Roast': 0x04,
     Broil: 0x07,
     Warm: 0x08,
+    EasyClean: 0x0d,
+    'Self Clean': 0x0f,
     'Air Fry': 0x10,
 })
 
