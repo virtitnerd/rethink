@@ -6,7 +6,7 @@ import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
 
-// LG electric range reporting modelName "WLREN6321" (deviceType 301, LG's "NovabasicElec" Signature oven).
+// LG LREN6321VE electric range, reporting modelName "WLREN6321" (deviceType 301, "NovabasicElec").
 //
 // It sends 0x40 0xEC status frames: a previous and a current 115-byte record, the current one last.
 // Every offset below was read off captures of the physical panel (door, timer and each of the six
