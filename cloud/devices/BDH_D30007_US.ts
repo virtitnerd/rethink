@@ -6,6 +6,7 @@ import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
 import { STATES_UP, DRY_LEVELS, ECO_HYBRID, ERRORS_UP } from './dryer_common'
+export const platform = 'thinq2'
 
 // LG heat-pump dryer, matched on modelId "BDH_D30007_US" (thinq2 deviceType 202), sold as DLHC5502V.
 //

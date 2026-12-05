@@ -1,5 +1,6 @@
 import { type ComponentInfo, type Tombstone } from '../homeassistant'
 import Y_V8_Y___W_B32QEUK from './Y_V8_Y___W.B32QEUK'
+export const platform = 'thinq2'
 
 // A complete Cotton cycle on an F2WR709S2W confirmed the inherited telemetry and core
 // controls. Pause worked only while Remote Start was armed, and every resume command was

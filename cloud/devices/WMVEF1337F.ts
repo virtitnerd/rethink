@@ -2,6 +2,7 @@ import { Device as Thinq2Device } from '../thinq2/device'
 import { type Connection } from '../homeassistant'
 import { type Metadata } from '../thinq'
 import WMVEL2137 from './WMVEL2137'
+export const platform = 'thinq2'
 
 // LG over-the-range microwave/hood, matched on modelId "WMVEF1337F" (thinq2 deviceType 302,
 // RTK_RTL8720cm modem, clip_ble_v2.9.242, protocolVer 4.9, softVer 20240722).

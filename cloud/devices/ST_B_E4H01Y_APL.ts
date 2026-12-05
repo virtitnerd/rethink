@@ -6,6 +6,7 @@ import HADevice from './base'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
 import { ERROR, ERROR_CLEAR, STATE } from './styler_common'
+export const platform = 'thinq2'
 
 /*
  * LG Styler (S5BBP), ThinQ model ST_B_E4H01Y_APL, deviceType 203.

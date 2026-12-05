@@ -6,6 +6,7 @@ import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
 import { STATES, DRY_LEVELS, TEMPERATURES, ERRORS } from './dryer_common'
+export const platform = 'thinq2'
 
 // LG DLEX4000W electric dryer — matched on modelId "RV13D4ASJW_D_US" (ThinQ2, deviceType 202,
 // modelJson "Victor2 Refresh Better (D) WiFi"). Same AABB frame family as RV13B6ES_D_US_WIFI / RV13B6BSD_D_US_WIFI:

@@ -5,6 +5,7 @@ import { allowExtendedType } from '@/util/casting'
 import { Enum } from '@/util/enum'
 import { unpackStatus } from './dishwasher_common'
 import D0211 from './D0211'
+export const platform = 'thinq2'
 
 // LG D2201 ThinQ dishwasher (deviceType 204), sold as the XD3A15MB.
 //

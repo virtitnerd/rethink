@@ -6,6 +6,7 @@ import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
 import { FLAG1_DOOR_OPEN, OPTION_HIGH_TEMP, PROCESS_STATES, APPLIANCE_STATES, unpackStatus } from './dishwasher_common'
+export const platform = 'thinq2'
 
 // LG LDPH7972S dishwasher, modelName "N02" (deviceType 204). Same 0x32/0xEB/0xEC family as
 // N17/D0211/H11, confirmed live against a real unit on 2026-10-06. Richer settings screen than N17:

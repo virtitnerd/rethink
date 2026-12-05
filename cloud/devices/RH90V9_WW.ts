@@ -1,5 +1,6 @@
 import { Enum } from '@/util/enum'
 import RC90U2_WW, { COURSES as RC90U2_COURSES } from './RC90U2_WW'
+export const platform = 'thinq2'
 
 // LG RC10V9AV2W (ThinQ Model ID RH90V9_WW): heat pump dryer sending RC90U2_WW's records byte for byte,
 // with two courses the RC9DN9029 does not have. Kept apart so that RC90U2_WW does not offer them.

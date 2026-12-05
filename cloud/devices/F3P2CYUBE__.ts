@@ -5,6 +5,8 @@ import { type Metadata } from '../thinq'
 import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
+export const platform = 'thinq2'
+export const aliases = ['F3P2CYUBW__']
 
 // LG WM4000HWA front-load washer — matched on modelId "F3P2CYUBE__" (ThinQ2, deviceType 201, "TITAN27_BIG"
 // panel per its modelJson). The panel has 12 dial courses (see COURSE) + a Downloaded slot, and 5 levels each on

@@ -6,6 +6,7 @@ import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
 import { STATES, DRY_LEVELS, TEMPERATURES, ERRORS } from './dryer_common'
+export const platform = 'thinq2'
 
 // 0x00 while the dryer is off: the whole settings cluster clears with it. Published as 'Off' rather than
 // left unmapped, which would go out as "None", the MQTT payload Home Assistant reads as unknown.

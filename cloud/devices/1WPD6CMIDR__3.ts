@@ -5,6 +5,7 @@ import { type Metadata } from '../thinq'
 import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
+export const platform = 'thinq2'
 
 // LG WD722RH water purifier, matched on modelId "1WPD6CMIDR__3" (thinq2 deviceType 103).
 //

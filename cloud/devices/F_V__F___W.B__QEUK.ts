@@ -1,6 +1,7 @@
 import { Enum } from '@/util/enum'
 import { COURSES } from './washer_common'
 import Base from './F_V__F___W.B_1QEUK'
+export const platform = 'thinq2'
 
 // CV9011EC4 washer/dryer: same status record as F_V__F___W.B_1QEUK, but it also arrives in the 0x20 envelope,
 // and the dial's 0x04 is Cotton+ (checked against the dial and the model JSON).

@@ -6,6 +6,7 @@ import { allowExtendedType } from '@/util/casting'
 import * as TLV from '@/util/tlv'
 import HADevice from './base'
 import { Enum } from '@/util/enum'
+export const platform = 'thinq2'
 
 // LG names: 25 Heat Pump, 26 Auto (heat pump first, elements on high demand),
 // 27 Turbo (elements always on), 28 Vacation (keeps the tank at a minimum

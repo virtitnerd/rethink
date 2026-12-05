@@ -15,6 +15,7 @@ import {
     type TemperatureUnit,
     unpackStatus,
 } from './fridge_common'
+export const platform = 'thinq2'
 
 const STATUS_LENGTH = 27
 // F017 writes are 41 bytes with captured zeros at 21/22/23/26/31; NFA2 packs the 27-byte status record.

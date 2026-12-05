@@ -1,5 +1,6 @@
 import { type TemperatureUnit, unpackStatus } from './fridge_common'
 import Base from './2RES1VE600FWC'
+export const platform = 'thinq2'
 
 // 2RES1VE600FWC plus a Pure N Fresh filter. On 2RES1VE600FWC byte [4] is 0xFF in every frame.
 
