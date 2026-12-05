@@ -43,6 +43,10 @@ const MODE_OFFSET = 15
 const SET_TEMPERATURE_OFFSET = 21
 // Degrees F as a 16-bit value, climbing in steps of 5 while preheating; 0 when the oven is idle.
 const CURRENT_TEMPERATURE_OFFSET = 23
+// Time left in a timed cook: seconds, minutes, hours, counting down once a second; zero when none is set.
+const COOK_SECONDS_OFFSET = 16
+const COOK_MINUTES_OFFSET = 17
+const COOK_HOURS_OFFSET = 18
 // Seconds, minutes, hours: the same order as the other ovens' timer.
 const TIMER_SECONDS_OFFSET = 28
 const TIMER_MINUTES_OFFSET = 29
@@ -164,6 +168,13 @@ export default class Device extends AABBDevice {
                         payload_on: 'ON',
                         payload_off: 'OFF',
                         name: 'Cooktop On',
+                    },
+                    cook_time_remaining: {
+                        platform: 'sensor',
+                        icon: 'mdi:timer-sand',
+                        unique_id: '$deviceid-cook_time_remaining',
+                        state_topic: '$this/cook_time_remaining',
+                        name: 'Cook Time Remaining',
                     },
                     timer: {
                         platform: 'sensor',
@@ -309,10 +320,12 @@ export default class Device extends AABBDevice {
         this.publishProperty('temperature_adjustment', current.readInt8(TEMPERATURE_ADJUSTMENT_OFFSET))
 
         this.publishProperty(
+            'cook_time_remaining',
+            Device.clock(current[COOK_HOURS_OFFSET], current[COOK_MINUTES_OFFSET], current[COOK_SECONDS_OFFSET]),
+        )
+        this.publishProperty(
             'timer',
-            [current[TIMER_HOURS_OFFSET], current[TIMER_MINUTES_OFFSET], current[TIMER_SECONDS_OFFSET]]
-                .map((v) => String(v).padStart(2, '0'))
-                .join(':'),
+            Device.clock(current[TIMER_HOURS_OFFSET], current[TIMER_MINUTES_OFFSET], current[TIMER_SECONDS_OFFSET]),
         )
     }
 
@@ -375,6 +388,10 @@ export default class Device extends AABBDevice {
         payload[tail + CLOCK_TAIL_SECOND] = seconds
         payload[tail + CLOCK_TAIL_AUTO_SYNC] = (this.clockFlags & CLOCK_AUTO_SYNC_MASK) !== 0 ? 1 : 0
         this.send(Buffer.concat([PREFERENCE_PREFIX, payload]))
+    }
+
+    static clock(hours: number, minutes: number, seconds: number) {
+        return [hours, minutes, seconds].map((v) => String(v).padStart(2, '0')).join(':')
     }
 
     static preferencePayload() {

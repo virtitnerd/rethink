@@ -39,6 +39,13 @@ const PREHEATING_260 = buf(
 const PREHEAT_DONE_350 = buf(
     'AAEC40EC030100000001000000020000000301010000000000015E015E000020000000120000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020000000302010000000000015E015E000020000000120000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000EEBB',
 )
+// A timed Bake at 350 F with a 1 hour cook time, just after it was set and 19 seconds later.
+const COOK_TIME_SET = buf(
+    'AAEC40EC030100000001000000020000000302010000000000015E015E000020000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020000000302010000010001015E015E000020000000120000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000E9BB',
+)
+const COOK_TIME_RUNNING = buf(
+    'AAEC40EC03010000000100000002000000030201293B000001015E015E00002000000012000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003010000000100000002000000030201283B000001015E015E000020000000120000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000D0BB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -182,6 +189,7 @@ describe(MODEL_ID, () => {
             oven_set_temperature: 'None',
             oven_door: 'ON',
             cooktop_on: 'OFF',
+            cook_time_remaining: '00:00:00',
             oven_temperature: 'None',
             ...SETTINGS,
             timer: '00:00:00',
@@ -195,6 +203,7 @@ describe(MODEL_ID, () => {
             oven_set_temperature: 'None',
             oven_door: 'ON',
             cooktop_on: 'OFF',
+            cook_time_remaining: '00:00:00',
             oven_temperature: 'None',
             ...SETTINGS,
             timer: '00:00:00',
@@ -217,6 +226,7 @@ describe(MODEL_ID, () => {
             oven_temperature: 100,
             oven_door: 'OFF',
             cooktop_on: 'OFF',
+            cook_time_remaining: '00:00:00',
             ...SETTINGS,
             timer: '00:00:00',
         })
@@ -249,6 +259,7 @@ describe(MODEL_ID, () => {
             oven_set_temperature: 'None',
             oven_door: 'ON',
             cooktop_on: 'OFF',
+            cook_time_remaining: '00:00:00',
             oven_temperature: 'None',
             ...SETTINGS,
             timer: '00:00:00',
@@ -283,6 +294,12 @@ describe(MODEL_ID, () => {
         assert.equal(decode(PREHEATING_260).oven_temperature, 260)
         const done = decode(PREHEAT_DONE_350)
         assert.deepEqual([done.oven_status, done.oven_temperature, done.oven_set_temperature], ['Cooking', 350, 350])
+    })
+
+    test('a timed cook reports the time left', () => {
+        assert.equal(decode(COOK_TIME_SET).cook_time_remaining, '01:00:00')
+        assert.equal(decode(COOK_TIME_RUNNING).cook_time_remaining, '00:59:40')
+        assert.equal(decode(DOOR_CLOSED_IDLE).cook_time_remaining, '00:00:00')
     })
 
     test('the cooktop flag follows any burner being on', () => {
