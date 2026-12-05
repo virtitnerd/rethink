@@ -5,6 +5,7 @@ import { type Metadata } from '../thinq'
 import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { Enum } from '@/util/enum'
+import { STATES, DRY_LEVELS, TEMPERATURES, ERRORS } from './dryer_common'
 export const platform = 'thinq2'
 
 // LG electric dryer — matched on modelId "RV13B6BSD_D_US_WIFI" (real-world nameplate DLEX3900B, product
@@ -40,6 +41,9 @@ const INITIAL_TIME_MIN_OFFSET = 5
 // rec[6]: course/mode identifier. 14 named dial programs plus Time Dry (engaged by its own button, not a
 // dial position) map to 14 distinct values, confirmed against the cloud's courseDryer27inchBase/timeDry.
 const COURSE_OFFSET = 6
+// rec[7]: error code, located by injecting it into a bridged simulated appliance and reading the cloud's
+// error field.
+const ERROR_OFFSET = 7
 const DRY_LEVEL_OFFSET = 8
 const TEMP_OFFSET = 9
 // rec[15]: options bitfield, each bit isolated via a single-variable toggle against the cloud's enum.
@@ -56,18 +60,6 @@ const OPT2_TURBO_STEAM = 0x04
 const OPT2_WRINKLE_CARE = 0x10
 
 const PHASE_OFF = 0x00
-
-// Phase/status byte. 0x01 covers both dial-browsing-before-start and "paused, settings panel open" — the
-// cloud itself calls both of these "INITIAL", so that's the name used here rather than inventing two
-// separate labels for what the appliance treats as one state.
-const STATUS = Enum.of({
-    Off: 0x00,
-    Initial: 0x01,
-    Pause: 0x03,
-    Drying: 0x32,
-    Cooling: 0x33,
-    End: 0x04,
-})
 
 // Course/mode identifier -> name. Live-confirmed against the cloud's courseDryer27inchBase (dial
 // positions) and timeDry (the Time Dry button, which is not a dial position but shares this same byte).
@@ -89,140 +81,135 @@ const COURSE = Enum.of({
     'Super Dry': 0x1a,
 })
 
-// Dry level 1-5, confirmed via a clean isolated toggle (course/temp held fixed) against the cloud's
-// dryLevel enum. 0 (NO_DRYLEVEL) is used by courses that don't auto-sense dryness (Speed Dry, Air Dry,
-// Steam Fresh, Time Dry) and is left undecoded below, so the entity reads unknown.
-const DRY_LEVEL = Enum.of({
-    Damp: 1,
-    Less: 2,
-    Normal: 3,
-    More: 4,
-    Very: 5,
-})
-
-// Temp 1-5, confirmed the same way against the cloud's temp enum. 0 (NO_TEMP) is used by courses with no
-// heating element (Air Dry) and is left undecoded below, so the entity reads unknown.
-const TEMP = Enum.of({
-    'Ultra Low': 1,
-    Low: 2,
-    Medium: 3,
-    'Mid High': 4,
-    High: 5,
-})
-
 export default class Device extends AABBDevice {
-    // A sibling model overrides what differs: the course table, the entities and the option bits.
-    protected readonly course: Pick<typeof COURSE, 'map'> = COURSE
-
     constructor(HA: Connection, thinq: Thinq2Device, meta: Metadata) {
         super(HA, thinq, false)
         this.setConfig(
-            allowExtendedType({ ...HADevice.config(meta, { name: 'LG Dryer' }), components: this.components() }),
+            allowExtendedType({
+                ...HADevice.config(meta, { name: 'LG Dryer' }),
+                components: {
+                    power: {
+                        platform: 'binary_sensor',
+                        unique_id: '$deviceid-power',
+                        state_topic: '$this/power',
+                        name: 'Power',
+                        icon: 'mdi:tumble-dryer',
+                        device_class: 'running',
+                    },
+                    status: {
+                        platform: 'sensor',
+                        unique_id: '$deviceid-status',
+                        state_topic: '$this/status',
+                        name: 'Status',
+                        icon: 'mdi:state-machine',
+                        device_class: 'enum',
+                        options: STATES.options,
+                    },
+                    error: {
+                        platform: 'binary_sensor',
+                        unique_id: '$deviceid-error',
+                        state_topic: '$this/error',
+                        name: 'Error',
+                        icon: 'mdi:check-circle',
+                        device_class: 'problem',
+                        entity_category: 'diagnostic',
+                    },
+                    error_message: {
+                        platform: 'sensor',
+                        unique_id: '$deviceid-error-message',
+                        state_topic: '$this/error_message',
+                        name: 'Error message',
+                        icon: 'mdi:alert-circle-outline',
+                        device_class: 'enum',
+                        entity_category: 'diagnostic',
+                        options: ERRORS.options,
+                    },
+                    course: {
+                        platform: 'sensor',
+                        unique_id: '$deviceid-course',
+                        state_topic: '$this/course',
+                        name: 'Course',
+                        icon: 'mdi:pin-outline',
+                    },
+                    remaining_time: {
+                        platform: 'sensor',
+                        unique_id: '$deviceid-remaining_time',
+                        state_topic: '$this/remaining_time',
+                        name: 'Remaining time',
+                        icon: 'mdi:timer-outline',
+                        device_class: 'duration',
+                        unit_of_measurement: 'min',
+                    },
+                    initial_time: {
+                        platform: 'sensor',
+                        unique_id: '$deviceid-initial_time',
+                        state_topic: '$this/initial_time',
+                        name: 'Initial time estimate',
+                        icon: 'mdi:clock-outline',
+                        device_class: 'duration',
+                        unit_of_measurement: 'min',
+                        entity_category: 'diagnostic',
+                    },
+                    dry_level: {
+                        platform: 'sensor',
+                        unique_id: '$deviceid-dry_level',
+                        state_topic: '$this/dry_level',
+                        name: 'Dry level',
+                        icon: 'mdi:water-percent',
+                    },
+                    temp: {
+                        platform: 'sensor',
+                        unique_id: '$deviceid-temp',
+                        state_topic: '$this/temp',
+                        name: 'Temperature',
+                        icon: 'mdi:thermometer',
+                    },
+                    reduce_static: {
+                        platform: 'binary_sensor',
+                        unique_id: '$deviceid-reduce_static',
+                        state_topic: '$this/reduce_static',
+                        name: 'Reduce static',
+                        icon: 'mdi:flash-off-outline',
+                    },
+                    damp_dry_signal: {
+                        platform: 'binary_sensor',
+                        unique_id: '$deviceid-damp_dry_signal',
+                        state_topic: '$this/damp_dry_signal',
+                        name: 'Damp Dry Signal',
+                        icon: 'mdi:water-alert-outline',
+                    },
+                    child_lock: {
+                        platform: 'binary_sensor',
+                        unique_id: '$deviceid-child_lock',
+                        state_topic: '$this/child_lock',
+                        name: 'Child lock',
+                        icon: 'mdi:lock',
+                        entity_category: 'diagnostic',
+                    },
+                    energy_saver: {
+                        platform: 'binary_sensor',
+                        unique_id: '$deviceid-energy_saver',
+                        state_topic: '$this/energy_saver',
+                        name: 'Energy Saver',
+                        icon: 'mdi:leaf',
+                    },
+                    turbo_steam: {
+                        platform: 'binary_sensor',
+                        unique_id: '$deviceid-turbo_steam',
+                        state_topic: '$this/turbo_steam',
+                        name: 'Turbo Steam',
+                        icon: 'mdi:kettle-steam',
+                    },
+                    wrinkle_care: {
+                        platform: 'binary_sensor',
+                        unique_id: '$deviceid-wrinkle_care',
+                        state_topic: '$this/wrinkle_care',
+                        name: 'Wrinkle Care',
+                        icon: 'mdi:tshirt-crew-outline',
+                    },
+                },
+            }),
         )
-    }
-
-    protected components() {
-        return {
-            power: {
-                platform: 'binary_sensor',
-                unique_id: '$deviceid-power',
-                state_topic: '$this/power',
-                name: 'Power',
-                icon: 'mdi:tumble-dryer',
-                device_class: 'running',
-            },
-            status: {
-                platform: 'sensor',
-                unique_id: '$deviceid-status',
-                state_topic: '$this/status',
-                name: 'Status',
-                icon: 'mdi:state-machine',
-                // free-text (NOT device_class:enum): unmapped phase codes emit 'Running'.
-            },
-            course: {
-                platform: 'sensor',
-                unique_id: '$deviceid-course',
-                state_topic: '$this/course',
-                name: 'Course',
-                icon: 'mdi:pin-outline',
-            },
-            remaining_time: {
-                platform: 'sensor',
-                unique_id: '$deviceid-remaining_time',
-                state_topic: '$this/remaining_time',
-                name: 'Remaining time',
-                icon: 'mdi:timer-outline',
-                device_class: 'duration',
-                unit_of_measurement: 'min',
-            },
-            initial_time: {
-                platform: 'sensor',
-                unique_id: '$deviceid-initial_time',
-                state_topic: '$this/initial_time',
-                name: 'Initial time estimate',
-                icon: 'mdi:clock-outline',
-                device_class: 'duration',
-                unit_of_measurement: 'min',
-                entity_category: 'diagnostic',
-            },
-            dry_level: {
-                platform: 'sensor',
-                unique_id: '$deviceid-dry_level',
-                state_topic: '$this/dry_level',
-                name: 'Dry level',
-                icon: 'mdi:water-percent',
-            },
-            temp: {
-                platform: 'sensor',
-                unique_id: '$deviceid-temp',
-                state_topic: '$this/temp',
-                name: 'Temperature',
-                icon: 'mdi:thermometer',
-            },
-            reduce_static: {
-                platform: 'binary_sensor',
-                unique_id: '$deviceid-reduce_static',
-                state_topic: '$this/reduce_static',
-                name: 'Reduce static',
-                icon: 'mdi:flash-off-outline',
-            },
-            damp_dry_signal: {
-                platform: 'binary_sensor',
-                unique_id: '$deviceid-damp_dry_signal',
-                state_topic: '$this/damp_dry_signal',
-                name: 'Damp Dry Signal',
-                icon: 'mdi:water-alert-outline',
-            },
-            child_lock: {
-                platform: 'binary_sensor',
-                unique_id: '$deviceid-child_lock',
-                state_topic: '$this/child_lock',
-                name: 'Child lock',
-                icon: 'mdi:lock',
-                entity_category: 'diagnostic',
-            },
-            energy_saver: {
-                platform: 'binary_sensor',
-                unique_id: '$deviceid-energy_saver',
-                state_topic: '$this/energy_saver',
-                name: 'Energy Saver',
-                icon: 'mdi:leaf',
-            },
-            turbo_steam: {
-                platform: 'binary_sensor',
-                unique_id: '$deviceid-turbo_steam',
-                state_topic: '$this/turbo_steam',
-                name: 'Turbo Steam',
-                icon: 'mdi:kettle-steam',
-            },
-            wrinkle_care: {
-                platform: 'binary_sensor',
-                unique_id: '$deviceid-wrinkle_care',
-                state_topic: '$this/wrinkle_care',
-                name: 'Wrinkle Care',
-                icon: 'mdi:tshirt-crew-outline',
-            },
-        }
     }
 
     processAABB(buf: Buffer) {
@@ -230,7 +217,7 @@ export default class Device extends AABBDevice {
         // 0x31 (serial), 0xE2 (idle/keepalive snapshot) and 0x72 (heartbeat) are not yet decoded.
     }
 
-    protected processStatus(status: Buffer) {
+    private processStatus(status: Buffer) {
         const rec = status.subarray(1)
         if (rec[0] !== 0x1b) return // record B should always lead with its marker
 
@@ -238,15 +225,18 @@ export default class Device extends AABBDevice {
         const isOff = phase === PHASE_OFF
 
         this.publishProperty('power', isOff ? 'OFF' : 'ON')
-        this.publishProperty('status', STATUS.map(phase) ?? 'Running')
-        this.publishProperty('course', this.course.map(rec[COURSE_OFFSET]))
+        this.publishProperty('status', STATES.map(phase))
+        const error = rec[ERROR_OFFSET]
+        this.publishProperty('error_message', ERRORS.map(error)) // publish message before set error state
+        this.publishProperty('error', error ? 'ON' : 'OFF')
+        this.publishProperty('course', COURSE.map(rec[COURSE_OFFSET]))
         this.publishProperty('remaining_time', isOff ? 0 : rec[TIME_HOUR_OFFSET] * 60 + rec[TIME_MIN_OFFSET])
         this.publishProperty(
             'initial_time',
             isOff ? 0 : rec[INITIAL_TIME_HOUR_OFFSET] * 60 + rec[INITIAL_TIME_MIN_OFFSET],
         )
-        this.publishProperty('dry_level', DRY_LEVEL.map(rec[DRY_LEVEL_OFFSET]))
-        this.publishProperty('temp', TEMP.map(rec[TEMP_OFFSET]))
+        this.publishProperty('dry_level', DRY_LEVELS.map(rec[DRY_LEVEL_OFFSET]))
+        this.publishProperty('temp', TEMPERATURES.map(rec[TEMP_OFFSET]))
 
         const flags = rec[FLAGS_OFFSET]
         this.publishProperty('child_lock', (flags & FLAG_CHILD_LOCK) !== 0 ? 'ON' : 'OFF')
@@ -256,20 +246,10 @@ export default class Device extends AABBDevice {
         const opt2 = rec[OPT2_OFFSET]
         this.publishProperty('energy_saver', (opt2 & OPT2_ENERGY_SAVER) !== 0 ? 'ON' : 'OFF')
         this.publishProperty('turbo_steam', (opt2 & OPT2_TURBO_STEAM) !== 0 ? 'ON' : 'OFF')
-        this.publishOptions(flags, opt2)
-        this.publishExtras(rec, isOff)
-        // not yet located (declared entities intentionally omitted rather than published wrong): error,
-        // door (opening the door mid-cycle just forces the same generic Pause phase a button-press
-        // would — no distinguishing byte or cloud field found, tested both early- and late-cycle),
-        // Anti-Bacterial and Easy Iron (the former is a course on this unit, not a separate toggle; the
+        this.publishProperty('wrinkle_care', (opt2 & OPT2_WRINKLE_CARE) !== 0 ? 'ON' : 'OFF')
+        // not yet located (declared entities intentionally omitted rather than published wrong): door
+        // (opening the door mid-cycle just forces the same generic Pause phase a button-press would — no
+        // distinguishing byte or cloud field found, tested both early- and late-cycle), Anti-Bacterial and Easy Iron (the former is a course on this unit, not a separate toggle; the
         // latter has no control on this physical model's panel at all).
     }
-
-    // The option bits that differ between siblings: where Wrinkle Care and Remote Start live.
-    protected publishOptions(flags: number, opt2: number) {
-        this.publishProperty('wrinkle_care', (opt2 & OPT2_WRINKLE_CARE) !== 0 ? 'ON' : 'OFF')
-    }
-
-    // Fields only some siblings decode.
-    protected publishExtras(rec: Buffer, isOff: boolean) {}
 }

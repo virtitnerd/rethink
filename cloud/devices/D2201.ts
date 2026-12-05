@@ -215,7 +215,7 @@ export default class Device extends D0211 {
             }
             this.sendSettings()
         } else {
-            console.warn(`D2201: unsupported property ${prop} (value ${mqttValue})`)
+            this.log(`unsupported property ${prop} (value ${mqttValue})`)
         }
     }
 }

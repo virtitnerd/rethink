@@ -87,15 +87,15 @@ describe(MODEL_ID, () => {
         assert.equal(components.energy.platform, 'sensor')
         assert.equal(components.energy.device_class, 'power')
         assert.equal(components.energy.unit_of_measurement, 'W')
-        assert.equal(components.error.platform, 'sensor')
-        assert.equal(components.error.entity_category, 'diagnostic')
+        assert.equal(components.error_code.platform, 'sensor')
+        assert.equal(components.error_code.entity_category, 'diagnostic')
         assert.equal(components.water.platform, 'sensor')
         assert.equal(components.water.unit_of_measurement, '%')
 
         // Sensors must wire the HA schema key "state_topic" (named fields would
         // produce "<name>_state_topic", which HA ignores).
         assert.equal(components.energy.state_topic, '$this/energy-')
-        assert.equal(components.error.state_topic, '$this/error-')
+        assert.equal(components.error_code.state_topic, '$this/error_code-')
         assert.equal(components.water.state_topic, '$this/water-')
 
         // Compressor frequency sensor (0x22a, RAC family convention).
@@ -122,7 +122,7 @@ describe(MODEL_ID, () => {
 
         // Status/diagnostic sensors published from the same values response.
         assert.equal(ha.getProperty(DEVICE_ID, 'energy', 'state'), 5) // 0x2B3=50 → max(5, 50-60)
-        assert.equal(ha.getProperty(DEVICE_ID, 'error', 'state'), 0) // 0x221=0, no error
+        assert.equal(ha.getProperty(DEVICE_ID, 'error_code', 'state'), 0) // 0x221=0, no error
         assert.equal(ha.getProperty(DEVICE_ID, 'water', 'state'), 92) // 0x229=92%
         assert.equal(ha.getProperty(DEVICE_ID, 'compressor', 'state'), 0) // 0x22A=0, idle
 
@@ -198,6 +198,71 @@ describe(MODEL_ID, () => {
 
         dev.processKeyValue(0x232, 688943)
         assert.equal(ha.getProperty(DEVICE_ID, 'energy_total', 'state'), 688943)
+
+        dev.drop()
+    })
+
+    test('filter life is published from 0x355 (used) and 0x356 (max)', (t) => {
+        const { ha, thinq, dev } = buildReadyDevice(t)
+        const components = ha.devices[DEVICE_ID].config!.components as Record<string, Record<string, unknown>>
+        assert.equal(components.filter_life.unit_of_measurement, '%')
+
+        assert.equal(components.filter_used.unit_of_measurement, 'h')
+        assert.equal(components.filter_used.device_class, 'duration')
+
+        // QUERY_RESPONSE_HEX carries 0x355 = 1194, 0x356 = 4320 → 72% left.
+        assert.equal(ha.getProperty(DEVICE_ID, 'filter_used', 'state'), 1194)
+        assert.equal(ha.getProperty(DEVICE_ID, 'filter_life', 'state'), 72)
+
+        // Real values response after the filter counter was reset: 0x355 = 0.
+        thinq.emit(
+            'data',
+            buf(
+                '000004000000a70204912e7e50197dc195505f959068a2407f0088408a101b8a50588a8f8ca04c708cd042ace0022cd540d5a010e0c900ac40ac6a',
+            ),
+        )
+        assert.equal(ha.getProperty(DEVICE_ID, 'filter_used', 'state'), 0)
+        assert.equal(ha.getProperty(DEVICE_ID, 'filter_life', 'state'), 100)
+
+        // Overdue filters clamp at 0.
+        dev.processTLV([{ t: 0x355, v: 5000 }])
+        assert.equal(ha.getProperty(DEVICE_ID, 'filter_life', 'state'), 0)
+
+        dev.drop()
+    })
+
+    test('0x2b1 alert codes publish error and error_message', (t) => {
+        const { ha, thinq, dev } = buildReadyDevice(t)
+        const components = ha.devices[DEVICE_ID].config!.components as Record<string, Record<string, unknown>>
+        assert.equal(components.error_message.device_class, 'enum')
+        assert.equal(components.error_message.state_topic, '$this/error_message')
+        assert.ok((components.error_message.options as string[]).includes('Water in drain pan'))
+        assert.equal(components.error.platform, 'binary_sensor')
+        assert.equal(components.error.device_class, 'problem')
+        assert.equal(components.error.state_topic, '$this/error')
+
+        const state = () => [
+            ha.getProperty(DEVICE_ID, 'error_message', 'state'),
+            ha.getProperty(DEVICE_ID, 'error', 'state'),
+        ]
+
+        // Real packet injected during the bridge probe: 0x2b1 = 15.
+        thinq.emit('data', buf('000004000000A702047602AC4F65FE'))
+        assert.deepEqual(state(), ['Water in drain pan', 'ON'])
+
+        dev.processKeyValue(0x2b1, 9)
+        assert.deepEqual(state(), ['Clean filter', 'ON'])
+
+        // Power save is informational, not a problem.
+        dev.processKeyValue(0x2b1, 14)
+        assert.deepEqual(state(), ['Power save', 'OFF'])
+
+        dev.processKeyValue(0x2b1, 0)
+        assert.deepEqual(state(), ['OK', 'OFF'])
+
+        // Unknown codes are ignored rather than publishing an invalid enum value.
+        dev.processKeyValue(0x2b1, 99)
+        assert.deepEqual(state(), ['OK', 'OFF'])
 
         dev.drop()
     })

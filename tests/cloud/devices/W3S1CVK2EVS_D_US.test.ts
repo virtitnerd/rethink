@@ -139,7 +139,7 @@ describe('W3S1CVK2EVS_D_US', () => {
     test('0xEB snapshot decodes under the WashTower class byte', () => {
         const p = feed([EB_IDLE])
         assert.equal(p.power, 'ON')
-        assert.equal(p.status, 'Initial')
+        assert.equal(p.status, 'Standby')
         assert.equal(p.remaining_time, 1)
     })
 
@@ -239,7 +239,7 @@ describe('W3S1CVK2EVS_D_US', () => {
         assert.equal(p.initial_time, 20)
 
         p = feed([DRYING, DRYING_19, PAUSE])
-        assert.equal(p.status, 'Pause')
+        assert.equal(p.status, 'Paused')
         assert.equal(p.remote_start, 'OFF')
 
         p = feed([DRYING, DRYING_19, PAUSE, RESUME])
@@ -259,7 +259,7 @@ describe('W3S1CVK2EVS_D_US', () => {
         assert.equal(p.energy, 68)
 
         p = feed([DRYING, COOLING, END, WRINKLE_CARE_RUNNING])
-        assert.equal(p.status, 'Wrinkle Care')
+        assert.equal(p.status, 'Wrinkle care')
         assert.equal(p.dry_completed, 'ON')
         assert.equal(p.remaining_time, 0)
     })

@@ -8,9 +8,9 @@ const DEVICE_ID = 'test-id'
 const MODEL_ID = 'RV13D4ASJW_D_US'
 const META: Metadata = { modelId: MODEL_ID, modelName: MODEL_ID, swVersion: '2.10.121' }
 
-// All fixtures are REAL frames captured live from the appliance (LG DLEX4000W, 2026-09-19) via
-// rethink-capture --cloud, each cross-checked against the LG cloud's own decoded washerDryer state in the
-// same second — not guessed from static analysis. The comments name the cloud field that confirmed each.
+// All fixtures are real frames captured live from the appliance (LG DLEX4000W) via rethink-capture --cloud,
+// each cross-checked against the LG cloud's own decoded washerDryer state in the same second. The comments
+// name the cloud field that confirmed each.
 // Single-record 0xEB frame right after power-on, nothing selected yet: cloud state:"INITIAL", preState:"POWEROFF", courseDryer27inchBase:"NOT_SELECTED", remainTimeMinute:1.
 const EB_INITIAL_POWER_ON = buf('aa2330eb001b010001000100000000000400000040a8000000000000006400000003bb')
 // Remote Start pressed on the panel: rec[16] bit 0x01, cloud remoteStart:"REMOTE_START_ON".
@@ -73,6 +73,10 @@ const WRINKLE_CARE_OFF = buf(
 const SIGNAL_OFF = buf(
     'aa4030ec001b010036003601000305000400000000a80000000000000064000000001b010036003601000305000000000000a8000000000000006400000011bb',
 )
+// Steam Sanitary dialed from Antibacterial (panel only, no cloud): course 0x16, rec[16] unchanged at 0xa8 — and the Turbo Steam lamp lit.
+const STEAM_SANITARY = buf(
+    'aa4030ec001b01010a010a08000505000400000040a80000000000000073000000001b01001f001f16000005000400000040a8000000000000007300000028bb',
+)
 // Turbo Steam on: rec[16] bit 0x04, cloud turboSteam:"TURBOSTEAM_ON".
 const TURBO_STEAM_ON = buf(
     'aa4030ec001b010036003601000305000400000000a80000000000000064000000001b010036003601000305000400000000ac000000000000006400000019bb',
@@ -129,18 +133,18 @@ const DENIM_DOWNLOADED = buf(
     'aa4030ec001b01001e001e12000005020400000000290000000000000064000000001b01002300230a00030300040000000029000000006500006500000024bb',
 )
 
-// The app's start of the downloaded Denim smart course, 2026-09-19: base course 0x0a with 0x65 at offset 11.
+// The app's start of the downloaded Denim smart course: base course 0x0a with 0x65 at offset 12.
 const DENIM_START_HEX = 'aa1bf0260a0000030000000041000a650000000300dd0000002dbb'
 
 // Heavy Duty with Reduce Static pressed at the panel (rec[15] 0x02, load-item code 5), Remote Start armed — the
-// record the app's start at 22:22:53 was issued against.
+// record the app's start was issued against.
 const ARMED_HEAVY_DUTY_REDUCE_STATIC = buf(
     'aa4030ec001b010034003401000305000400000042a80000000000000565000000001b010034003401000305000400000042a9000000000000056500000084bb',
 )
 // That start, as the app sent it: flags 0x02 and the load-item code 5 at offset 18.
 const HEAVY_DUTY_REDUCE_STATIC_START_HEX = 'aa1bf02601000005000000024100010000000003050000000078bb'
 
-// Paused (phase 0x03) on Towels with Remote Start armed, 2026-09-19 22:24:41 — the app then sent a resume-apply with
+// Paused (phase 0x03) on Towels with Remote Start armed — the app then sent a resume-apply with
 // Wrinkle Care ON: the start packet, new-cycle bit clear, flags 0x10.
 const PAUSED_TOWELS = buf(
     'aa4030ec001b320037003702000304000400000000a900001c0100000065000000001b030037003702000304000400000040a9000034320000006500000013bb',
@@ -159,7 +163,7 @@ function feed(frames: Buffer[]) {
     return ha.devices[DEVICE_ID].properties
 }
 
-// A Normal cycle with Wrinkle Care on, run to its end (2026-09-20). Cloud state:"COOLING", preState:"DRYING", remainTimeMinute:1.
+// A Normal cycle with Wrinkle Care on, run to its end. Cloud state:"COOLING", preState:"DRYING", remainTimeMinute:1.
 const COOLING = buf(
     'aa4030ec001b320038003903000304000400000010ab0000040100000073000000001b330001000203000304000400000010ab00000632000000730000009fbb',
 )
@@ -179,8 +183,10 @@ describe('RV13D4ASJW_D_US', () => {
     test('0xEB single-record frame after power-on decodes with the 0xEC offsets', () => {
         const p = feed([EB_INITIAL_POWER_ON])
         assert.equal(p.power, 'ON')
-        assert.equal(p.status, 'Initial')
+        assert.equal(p.status, 'Standby')
         assert.equal(p.course, 'None')
+        assert.equal(p.error, 'OFF')
+        assert.equal(p.error_message, 'OK')
         assert.equal(p.remaining_time, 1)
     })
     test('remote start is rec[16] bit 0x01', () => {
@@ -195,7 +201,7 @@ describe('RV13D4ASJW_D_US', () => {
         assert.equal(hd.remaining_time, 54)
         assert.equal(hd.initial_time, 54)
         assert.equal(feed([AIR_DRY]).course, 'Air Dry')
-        assert.equal(feed([AIR_DRY]).temp, 'None') // 0 = NO_TEMP
+        assert.equal(feed([AIR_DRY]).temp, 'Not selected') // 0 = NO_TEMP
         assert.equal(feed([AIR_DRY]).remaining_time, 30)
     })
     test('hour + minute fields combine into one duration', () => {
@@ -208,28 +214,39 @@ describe('RV13D4ASJW_D_US', () => {
     test('the Downloaded position reports the loaded smart course', () => {
         assert.equal(feed([DOWNLOADED_SUPER_DRY]).course, 'Super Dry')
     })
-    test('load items: the code in rec[23] maps to the item count the display shows', () => {
-        assert.equal(feed([STEAM_FRESH_LOAD_ITEM]).load_item, 9) // code 2 -> 9 items on the display
-        assert.equal(feed([REDUCE_STATIC_ON]).load_item, 16) // code 5 -> 16 items
+    test('load items: the step code in rec[23]', () => {
+        assert.equal(feed([STEAM_FRESH_LOAD_ITEM]).load_item, 2)
+        assert.equal(feed([REDUCE_STATIC_ON]).load_item, 5)
         assert.equal(feed([HEAVY_DUTY]).load_item, 0)
     })
     test('rec[15] option bits', () => {
-        assert.equal(feed([CHILD_LOCK_ON]).control_lock, 'ON')
+        assert.equal(feed([CHILD_LOCK_ON]).child_lock, 'ON')
         assert.equal(feed([REDUCE_STATIC_ON]).reduce_static, 'ON')
         assert.equal(feed([DAMP_DRY_SIGNAL_ON]).damp_dry_signal, 'ON')
         assert.equal(feed([WRINKLE_CARE_ON]).wrinkle_care, 'ON')
         assert.equal(feed([WRINKLE_CARE_OFF]).wrinkle_care, 'OFF')
         const hd = feed([HEAVY_DUTY])
-        assert.equal(hd.control_lock, 'OFF')
+        assert.equal(hd.child_lock, 'OFF')
         assert.equal(hd.reduce_static, 'OFF')
         assert.equal(hd.damp_dry_signal, 'OFF')
         assert.equal(hd.wrinkle_care, 'OFF')
+    })
+    test('the drum light is rec[15] bit 0x40: lit at power-on and at End, dark while the drum tumbles', () => {
+        assert.equal(feed([EB_INITIAL_POWER_ON]).drum_light, 'ON')
+        assert.equal(feed([COOLING]).drum_light, 'OFF')
+        const end = feed([END])
+        assert.equal(end.drum_light, 'ON')
+        assert.equal(end.wrinkle_care, 'ON') // the lamp bit rides beside an option bit without disturbing it
     })
     test('rec[16] option bits', () => {
         assert.equal(feed([NORMAL_ENERGY_SAVER]).energy_saver, 'ON')
         assert.equal(feed([HEAVY_DUTY]).energy_saver, 'OFF')
         assert.equal(feed([TURBO_STEAM_ON]).turbo_steam, 'ON')
         assert.equal(feed([HEAVY_DUTY]).turbo_steam, 'OFF')
+        // the steam courses light the Turbo Steam lamp without setting the bit; the entity follows the lamp
+        assert.equal(feed([STEAM_FRESH_LOAD_ITEM]).turbo_steam, 'ON')
+        assert.equal(feed([STEAM_SANITARY]).turbo_steam, 'ON')
+        assert.equal(feed([STEAM_SANITARY]).course, 'Steam Sanitary')
     })
     test('dry level and temperature steps', () => {
         assert.equal(feed([DRY_LEVEL_DAMP]).dry_level, 'Damp')
@@ -248,13 +265,13 @@ describe('RV13D4ASJW_D_US', () => {
         assert.equal(feed([SIGNAL_OFF]).signal, 'Off')
         assert.equal(feed([HEAVY_DUTY]).signal, 'On')
     })
-    test('Time Dry duration selector, rec[10]', () => {
-        assert.equal(feed([TIME_DRY_20]).time_dry, '20 min')
-        assert.equal(feed([TIME_DRY_50]).time_dry, '50 min')
+    test('Time Dry duration selector, rec[10], in minutes', () => {
+        assert.equal(feed([TIME_DRY_20]).time_dry_setting, 20)
+        assert.equal(feed([TIME_DRY_50]).time_dry_setting, 50)
         const p = feed([TIME_DRY_60])
-        assert.equal(p.time_dry, '60 min')
+        assert.equal(p.time_dry_setting, 60)
         assert.equal(p.remaining_time, 60)
-        assert.equal(feed([HEAVY_DUTY]).time_dry, 'None')
+        assert.equal(feed([HEAVY_DUTY]).time_dry_setting, 0)
     })
     test('AI lamp (rec[17] 0x04) and Energy Saver automatic (rec[16] 0x80)', () => {
         const auto = feed([NORMAL_ENERGY_SAVER])
@@ -266,32 +283,23 @@ describe('RV13D4ASJW_D_US', () => {
         assert.equal(manual.energy_saver_auto, 'OFF')
         assert.equal(manual.ai, 'ON')
     })
-    test('a full cycle ends Cooling -> End -> Wrinkle Care tumble; power off from the tumble', () => {
+    test('a full cycle ends Cooling -> End -> Wrinkle care tumble; power off from the tumble', () => {
         const c = feed([COOLING])
         assert.equal(c.status, 'Cooling')
-        assert.equal(c.previous_status, 'Drying')
         assert.equal(c.remaining_time, 1)
-        const e = feed([END])
-        assert.equal(e.status, 'End')
-        assert.equal(e.previous_status, 'Cooling')
+        assert.equal(feed([END]).status, 'End')
         const w = feed([WRINKLE_CARE_TUMBLE])
-        assert.equal(w.status, 'Wrinkle Care')
-        assert.equal(w.previous_status, 'End')
+        assert.equal(w.status, 'Wrinkle care')
         assert.equal(w.wrinkle_care, 'ON')
         assert.equal(w.power, 'ON')
         const off = feed([WRINKLE_CARE_POWERED_OFF])
         assert.equal(off.status, 'Off')
-        assert.equal(off.previous_status, 'Wrinkle Care')
         assert.equal(off.power, 'OFF')
     })
     test('phases through an app-driven start, pause, resume and power off', () => {
-        const d = feed([DRYING])
-        assert.equal(d.status, 'Drying')
-        assert.equal(d.previous_status, 'Initial')
-        const p = feed([PAUSED])
-        assert.equal(p.status, 'Pause')
-        assert.equal(p.previous_status, 'Drying')
-        assert.equal(feed([RESUMED]).previous_status, 'Pause')
+        assert.equal(feed([DRYING]).status, 'Drying')
+        assert.equal(feed([PAUSED]).status, 'Paused')
+        assert.equal(feed([RESUMED]).status, 'Drying')
         const off = feed([POWERED_OFF])
         assert.equal(off.power, 'OFF')
         assert.equal(off.status, 'Off')
@@ -301,7 +309,7 @@ describe('RV13D4ASJW_D_US', () => {
     test('start reproduces the app command byte for byte from the last record', () => {
         const { thinq, dev } = makeDevice()
         thinq.emit('data', ARMED_NORMAL)
-        dev.setProperty('start', '')
+        dev.setProperty('start', 'PRESS')
         assert.deepEqual(
             thinq.outbox.map((b) => b.toString('hex')),
             ['aa1bf0260300000400000000410003000000000300000000007cbb'],
@@ -310,18 +318,17 @@ describe('RV13D4ASJW_D_US', () => {
     test('start from a pause is the same packet without the new-cycle bit (the captured resume)', () => {
         const { thinq, dev } = makeDevice()
         thinq.emit('data', PAUSED)
-        dev.setProperty('start', '')
+        dev.setProperty('start', 'PRESS')
         assert.deepEqual(
             thinq.outbox.map((b) => b.toString('hex')),
             ['aa1bf026030000040000000001000300000000030000000000bcbb'],
         )
     })
-    test('pause and power off are the captured 0xF024 frames; power off needs the two-step select value', () => {
+    test('pause and power off are the captured 0xF024 frames', () => {
         const { thinq, dev } = makeDevice()
         thinq.emit('data', DRYING)
-        dev.setProperty('pause', '')
-        dev.setProperty('power_off', 'unknown')
-        dev.setProperty('power_off', 'Power Off')
+        dev.setProperty('pause', 'PRESS')
+        dev.setProperty('power_off', 'PRESS')
         assert.deepEqual(
             thinq.outbox.map((b) => b.toString('hex')),
             ['aa09f02404010099bb', 'aa09f0240101009cbb'],
@@ -355,42 +362,90 @@ describe('RV13D4ASJW_D_US', () => {
         )
         assert.equal(ha.devices[DEVICE_ID].properties.specialty, 'unknown')
     })
-    test('start_json rebuilds the three app-committed starts byte for byte', () => {
-        const { thinq, dev } = makeDevice()
+    test('staged start_course rebuilds the three app-committed starts byte for byte', () => {
+        const { ha, thinq, dev } = makeDevice()
         thinq.emit('data', ARMED_NORMAL)
-        dev.setProperty('start_json', JSON.stringify({ course: 'Normal' }))
-        dev.setProperty('start_json', JSON.stringify({ course: 'Normal', wrinkle_care: true }))
-        dev.setProperty('start_json', JSON.stringify({ course: 'Time Dry', temp: 'Medium', minutes: 38 }))
-        dev.setProperty('start_course', 'Normal')
-        dev.setProperty('start_json', JSON.stringify({ course: 'Bogus' })) // refused, nothing sent
-        dev.setProperty('start_json', JSON.stringify({ course: 'Heavy Duty', minutes: 30 })) // minutes only on Time Dry
+        dev.setProperty('target_course', 'Normal')
+        dev.setProperty('start_course', 'PRESS') // Normal at its defaults: Energy Saver on by default -> verb 0x43
+        dev.setProperty('target_wrinkle_care', 'ON')
+        dev.setProperty('start_course', 'PRESS') // Normal + Wrinkle Care
+        dev.setProperty('target_wrinkle_care', 'OFF')
+        dev.setProperty('target_course', 'Time Dry')
+        dev.setProperty('target_temp', 'Medium')
+        dev.setProperty('target_time_dry', '38')
+        dev.setProperty('start_course', 'PRESS') // Time Dry 38 min, Medium: selector 40 with trim -2
+        dev.setProperty('target_course', 'Heavy Duty')
+        dev.setProperty('start_course', 'PRESS') // a Time Dry duration on another course: refused, nothing sent
         assert.deepEqual(
             thinq.outbox.map((b) => b.toString('hex')),
             [
                 'aa1bf0260300000400000000430003000000000300000000007ebb',
                 'aa1bf0260300000400000010430003000000000300000000006ebb',
                 'aa1bf0261200000300000300410012000000000000fe00000011bb',
-                'aa1bf0260300000400000000430003000000000300000000007ebb',
             ],
         )
+        const p = ha.devices[DEVICE_ID].properties
+        assert.equal(p.target_course, 'Heavy Duty')
+        assert.equal(p.target_temp, 'Medium')
+        assert.equal(p.target_time_dry, 38)
     })
-    test('a smart course starts as its base course with the code at offset 11 (the captured Denim start)', () => {
+    test('"Course default" Energy Saver is the model default, not the panel state; staging Off overrides it', () => {
+        // ARMED_NORMAL has Energy Saver switched off by hand (rec[16] = 0x29, neither 0x02 nor 0x80).
         const { thinq, dev } = makeDevice()
         thinq.emit('data', ARMED_NORMAL)
-        dev.setProperty('start_json', JSON.stringify({ course: 'Denim', more_less_time: -35 }))
+        dev.setProperty('target_course', 'Normal')
+        dev.setProperty('start_course', 'PRESS') // the app's own start against this record: verb 0x43
+        dev.setProperty('target_energy_saver', 'Off')
+        dev.setProperty('start_course', 'PRESS')
+        dev.setProperty('target_energy_saver', 'On')
+        dev.setProperty('start_course', 'PRESS')
+        assert.deepEqual(
+            thinq.outbox.map((b) => b[12]),
+            [0x43, 0x41, 0x43],
+        )
+    })
+    test('a staged smart course starts as its base course with the code at offset 12 (the captured Denim start)', () => {
+        const { thinq, dev } = makeDevice()
+        thinq.emit('data', ARMED_NORMAL)
+        dev.setProperty('target_course', 'Denim')
+        dev.setProperty('target_more_less_time', '-35')
+        dev.setProperty('start_course', 'PRESS')
         assert.deepEqual(
             thinq.outbox.map((b) => b.toString('hex')),
             [DENIM_START_HEX],
         )
     })
-    test('start-as-dialed carries Reduce Static and the load-item code the way the app does', () => {
+    test('Reduce Static carries the load-item code the way the app does, staged or as dialed', () => {
         const { thinq, dev } = makeDevice()
         thinq.emit('data', ARMED_HEAVY_DUTY_REDUCE_STATIC)
-        dev.setProperty('start', '')
-        dev.setProperty('start_json', JSON.stringify({ course: 'Heavy Duty', reduce_static: true }))
+        dev.setProperty('start', 'PRESS')
+        dev.setProperty('target_course', 'Heavy Duty')
+        dev.setProperty('target_reduce_static', 'ON')
+        dev.setProperty('start_course', 'PRESS')
         assert.deepEqual(
             thinq.outbox.map((b) => b.toString('hex')),
             [HEAVY_DUTY_REDUCE_STATIC_START_HEX, HEAVY_DUTY_REDUCE_STATIC_START_HEX],
+        )
+    })
+    test('staged values outside their range or option list are ignored', () => {
+        const { ha, thinq, dev } = makeDevice()
+        thinq.emit('data', ARMED_NORMAL)
+        dev.setProperty('target_course', 'Bogus')
+        dev.setProperty('target_temp', 'Not selected')
+        dev.setProperty('target_time_dry', '90')
+        dev.setProperty('target_more_less_time', 'x')
+        dev.setProperty('target_energy_saver', 'Maybe')
+        const p = ha.devices[DEVICE_ID].properties
+        assert.equal(p.target_course, undefined)
+        assert.equal(p.target_temp, undefined)
+        assert.equal(p.target_time_dry, undefined)
+        assert.equal(p.target_more_less_time, undefined)
+        assert.equal(p.target_energy_saver, undefined)
+        dev.setProperty('target_energy_saver', 'Off')
+        dev.setProperty('start_course', 'PRESS') // Normal with Energy Saver forced off -> verb 0x41
+        assert.deepEqual(
+            thinq.outbox.map((b) => b.toString('hex')),
+            ['aa1bf0260300000400000000410003000000000300000000007cbb'],
         )
     })
     test('Wrinkle Care switch while paused sends the resume-apply packet the app sent', () => {
@@ -407,23 +462,5 @@ describe('RV13D4ASJW_D_US', () => {
         dev.setProperty('wrinkle_care', 'ON')
         assert.deepEqual(thinq.outbox, [])
         assert.equal(ha.devices[DEVICE_ID].properties.wrinkle_care, 'OFF')
-    })
-    test('dry level, temperature and More/Less edits while paused are resume-apply packets with one byte changed', () => {
-        const { thinq, dev } = makeDevice()
-        thinq.emit('data', PAUSED_TOWELS)
-        dev.setProperty('dry_level', 'More')
-        dev.setProperty('temp', 'Low')
-        dev.setProperty('more_less_time', '10')
-        dev.setProperty('time_dry', '50 min') // not on Time Dry: refused, nothing sent
-        const sent = thinq.outbox.map((b) => b.subarray(2, -2)) // inner bytes
-        assert.equal(sent.length, 3)
-        for (const p of sent) {
-            assert.equal(p[1], 0x26)
-            assert.equal(p[2], 0x02) // Towels, from the record
-            assert.equal(p[10], 0x01) // resume-apply: new-cycle bit clear
-        }
-        assert.equal(sent[0][17], 4) // dry level More
-        assert.equal(sent[1][5], 2) // temp Low
-        assert.equal(sent[2][19], 10) // More/Less +10
     })
 })

@@ -6,14 +6,8 @@ import { allowExtendedType } from '@/util/casting'
 import AABBDevice from './aabb_device'
 import { packStatus, Status, TemperatureUnit, unpackStatus } from './fridge_common'
 export const platform = 'thinq2'
-export const aliases = ['2RES1VE61NFWA']
 
 const STATUS_LENGTH = 12
-
-// 2RES1VE61NFWA (GSX961MCCZ) is the only one of the two models with a Pure N Fresh filter.
-const AIR_FILTER_MODEL = '2RES1VE61NFWA'
-// REPLACE, as confirmed on 2RES1VE61NFWA and as used by 2REF11EII__M2.
-const FRESH_AIR_REPLACE = 4
 
 // The temperature ranges appear to be encoded differently to the other fridges.
 // Moreover, the fahrenheit & celsius ranges don't match. My guess is that the fridge
@@ -85,10 +79,6 @@ export default class Device extends AABBDevice {
         // HomeAssistant configuration will be ready once we find out the temperature unit
     }
 
-    get hasAirFilter() {
-        return this.modelId === AIR_FILTER_MODEL
-    }
-
     setTemperatureUnit(unit: TemperatureUnit) {
         if (this.temperatureUnit === unit) return
 
@@ -97,56 +87,47 @@ export default class Device extends AABBDevice {
         this.setConfig(
             allowExtendedType({
                 ...this.deviceConfig,
-                components: {
-                    fridge_setpoint: {
-                        platform: 'number',
-                        device_class: 'temperature',
-                        unique_id: '$deviceid-fridge_setpoint',
-                        state_topic: '$this/fridge_setpoint',
-                        command_topic: '$this/fridge_setpoint/set',
-                        name: 'Fridge temperature',
-                        ...fridgeRange(unit),
-                    },
-                    freezer_setpoint: {
-                        platform: 'number',
-                        device_class: 'temperature',
-                        unique_id: '$deviceid-freezer_setpoint',
-                        state_topic: '$this/freezer_setpoint',
-                        command_topic: '$this/freezer_setpoint/set',
-                        name: 'Freezer temperature',
-                        ...freezerRange(unit),
-                    },
-                    express_freeze: {
-                        platform: 'switch',
-                        unique_id: '$deviceid-express_freeze',
-                        state_topic: '$this/express_freeze',
-                        command_topic: '$this/express_freeze/set',
-                        icon: 'mdi:snowflake',
-                        name: 'Express Freeze',
-                    },
-                    door: {
-                        platform: 'binary_sensor',
-                        device_class: 'door',
-                        unique_id: '$deviceid-door',
-                        state_topic: '$this/door',
-                        name: 'Door',
-                    },
-                    ...(this.hasAirFilter
-                        ? {
-                              fresh_air_filter_replace: {
-                                  platform: 'binary_sensor',
-                                  device_class: 'problem',
-                                  entity_category: 'diagnostic',
-                                  icon: 'mdi:air-filter',
-                                  unique_id: '$deviceid-fresh_air_filter_replace',
-                                  state_topic: '$this/fresh_air_filter_replace',
-                                  name: 'Fresh air filter health',
-                              },
-                          }
-                        : {}),
-                },
+                components: this.components(unit),
             }),
         )
+    }
+
+    components(unit: TemperatureUnit) {
+        return {
+            fridge_setpoint: {
+                platform: 'number',
+                device_class: 'temperature',
+                unique_id: '$deviceid-fridge_setpoint',
+                state_topic: '$this/fridge_setpoint',
+                command_topic: '$this/fridge_setpoint/set',
+                name: 'Fridge temperature',
+                ...fridgeRange(unit),
+            },
+            freezer_setpoint: {
+                platform: 'number',
+                device_class: 'temperature',
+                unique_id: '$deviceid-freezer_setpoint',
+                state_topic: '$this/freezer_setpoint',
+                command_topic: '$this/freezer_setpoint/set',
+                name: 'Freezer temperature',
+                ...freezerRange(unit),
+            },
+            express_freeze: {
+                platform: 'switch',
+                unique_id: '$deviceid-express_freeze',
+                state_topic: '$this/express_freeze',
+                command_topic: '$this/express_freeze/set',
+                icon: 'mdi:snowflake',
+                name: 'Express Freeze',
+            },
+            door: {
+                platform: 'binary_sensor',
+                device_class: 'door',
+                unique_id: '$deviceid-door',
+                state_topic: '$this/door',
+                name: 'Door',
+            },
+        }
     }
 
     start() {
@@ -167,8 +148,6 @@ export default class Device extends AABBDevice {
             convertFromFreezerTemperature(this.temperatureUnit!, s.freezerSetpoint),
         )
         this.publishProperty('express_freeze', s.expressFreeze === 2 ? 'ON' : 'OFF')
-        if (this.hasAirFilter)
-            this.publishProperty('fresh_air_filter_replace', s.freshAirFilter === FRESH_AIR_REPLACE ? 'ON' : 'OFF')
     }
 
     sendSetting(setting: Partial<Status>) {

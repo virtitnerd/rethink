@@ -18,6 +18,26 @@ const MODES = Enum.of({
     off: 28,
 })
 
+// Alert codes on 0x2b1 (LG airState.notification). The codes come from the model
+// JSON's support.airState.notification.detailList. The TLV↔key mapping was
+// confirmed by a bridge probe: 9 and 15 made the ThinQ app push "please clean the
+// filter" and "water has been detected in the drain pan". The device reports one
+// code at a time; 0 means no alert.
+const ERRORS = Enum.of({
+    OK: 0,
+    'Clean filter': 9,
+    'Check drain': 11,
+    'Check T&P valve': 12,
+    'System error': 13,
+    'Power save': 14,
+    'Water in drain pan': 15,
+    'Temperature sensor error': 16,
+    'Low water': 17,
+})
+
+// Informational codes that are not a fault.
+const NON_PROBLEM_ERRORS = new Set(['OK', 'Power save'])
+
 /**
  * LG Heat Pump Water Heater WHT_056905_WW
  */
@@ -114,6 +134,40 @@ export default class Device extends TLVDevice {
             writable: false,
         })
 
+        // Air filter life, from LG filterMngStates.useTime (0x355) and maxTime
+        // (0x356), as identified by a bridge probe. Both count hours (the default
+        // maximum is 4320 h, i.e. 180 days). When it runs out the unit raises
+        // alert 9 (clean filter).
+        const filterUsedSensor = {
+            platform: 'sensor',
+            unique_id: '$deviceid-filter_used',
+            name: 'Filter used',
+            icon: 'mdi:air-filter',
+            device_class: 'duration',
+            unit_of_measurement: 'h',
+            state_class: 'measurement',
+            entity_category: 'diagnostic',
+        }
+        config['components']['filter_used'] = filterUsedSensor
+        this.addField(config, {
+            id: 0x355,
+            name: '',
+            comp: 'filter_used',
+            writable: false,
+        })
+
+        const filterSensor = {
+            platform: 'sensor',
+            unique_id: '$deviceid-filter_life',
+            name: 'Filter life remaining',
+            icon: 'mdi:air-filter',
+            unit_of_measurement: '%',
+            state_class: 'measurement',
+            entity_category: 'diagnostic',
+            state_topic: '$this/filter_life',
+        }
+        config['components']['filter_life'] = filterSensor
+
         // Error/status code, same tag as the RAC family (0x221). 0 = no error.
         const errorSensor = {
             platform: 'sensor',
@@ -122,11 +176,11 @@ export default class Device extends TLVDevice {
             icon: 'mdi:alert',
             entity_category: 'diagnostic',
         }
-        config['components']['error'] = errorSensor
+        config['components']['error_code'] = errorSensor
         this.addField(config, {
             id: 0x221,
             name: '',
-            comp: 'error',
+            comp: 'error_code',
             writable: false,
         })
 
@@ -170,6 +224,45 @@ export default class Device extends TLVDevice {
             writable: false,
         })
 
+        // Alerts (0x2b1), exposed as the usual error/error_message pair.
+        const errorFlagSensor = {
+            platform: 'binary_sensor',
+            unique_id: '$deviceid-error',
+            state_topic: '$this/error',
+            name: 'Error',
+            icon: 'mdi:check-circle',
+            device_class: 'problem',
+            entity_category: 'diagnostic',
+        }
+        const errorMessageSensor = {
+            platform: 'sensor',
+            unique_id: '$deviceid-error-message',
+            state_topic: '$this/error_message',
+            name: 'Error message',
+            icon: 'mdi:alert-circle-outline',
+            device_class: 'enum',
+            entity_category: 'diagnostic',
+            options: ERRORS.options,
+        }
+        config['components']['error'] = errorFlagSensor
+        config['components']['error_message'] = errorMessageSensor
+        this.addField(
+            config,
+            {
+                id: 0x2b1,
+                name: '',
+                comp: 'error_message',
+                writable: false,
+                read_xform: (raw) => ERRORS.map(raw),
+                read_callback: (error) => {
+                    this.publishProperty('error_message', error) // publish message before set error state
+                    this.publishProperty('error', NON_PROBLEM_ERRORS.has(String(error)) ? 'OFF' : 'ON')
+                    return false
+                },
+            },
+            false,
+        )
+
         this.setConfig(config)
     }
 
@@ -177,6 +270,18 @@ export default class Device extends TLVDevice {
         if (this.initialValuesReceived) return
         this.initialValuesReceived = true
         this.send_custom('setMaskingInfo', 0, { blacklist_tlv: '1200' })
+    }
+
+    processTLV(tlvArray: TLV.TLV[]) {
+        super.processTLV(tlvArray)
+
+        // Computed once both counters of the packet are stored.
+        const state = this.raw_clip_state
+        const touched = tlvArray.some(({ t }) => t === 0x355 || t === 0x356)
+        if (touched && state[0x355] !== undefined && state[0x356] > 0) {
+            const remaining = 100 - (state[0x355] / state[0x356]) * 100
+            this.publishProperty('filter_life', Math.max(0, Math.round(remaining)))
+        }
     }
 
     isCapsResponse(tlvArray: TLV.TLV[]) {

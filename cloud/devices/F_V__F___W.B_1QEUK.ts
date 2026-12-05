@@ -100,6 +100,8 @@ const DOWNLOAD_PAYLOADS: Record<string, string> = {
 }
 
 export default class Device extends AABBDevice {
+    // models whose dial differs override this
+    courses: Enum<string> = COURSES
     protected pending = new Map<string, number>()
     protected reported = {
         course: 0,
@@ -546,7 +548,7 @@ export default class Device extends AABBDevice {
         this.publishProperty('error_message', ERRORS.map(error))
         this.publishProperty('error', error ? 'ON' : 'OFF')
         this.publishProperty('status', STATUS.map(status))
-        this.publishProperty('course', COURSES.map(course))
+        this.publishProperty('course', this.courses.map(course))
         this.publishProperty('soil', SOIL_LEVELS.map(soil))
         this.publishProperty('spin', SPINS.map(spin))
         this.publishProperty('temp', TEMPERATURES.map(temp))

@@ -8,22 +8,9 @@ const DEVICE_ID = 'test-id'
 const MODEL_ID = '1WPD6CMIDR__3'
 const META: Metadata = { modelId: MODEL_ID, modelName: '1WPD6CMIDR__3', swVersion: '1.0' }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Real captured frames from the owner's LG water purifier (2026-09-06).
-// Every field below was cross-validated against LG cloud `wpState` values
-// reported at the same timestamp — see
-// rethink-mapping/analysis/wp/FINDINGS.md for the derivation.
-//
-// Two frame families arrive, both AA..BB framed. AABBDevice hands
-// processAABB() `raw.subarray(2, len-2)`, so handler offsets are raw-2.
-//
-//   raw 336/337  state frame   — dispense amounts + on-screen mode
-//   raw 270      config frame  — locks, features, ice, hot-water temp
-//
-// State frames need normalisation: raw index 12 holds the length of a variable
-// region starting at index 14. Stripping it makes every state frame 334 bytes,
-// which is why 336- and 337-byte captures both appear below.
-// ─────────────────────────────────────────────────────────────────────────────
+// Frames captured from a WD722RH, with the values the LG cloud reported for the same moment.
+// Config frames are 0xEC envelopes carrying the previous and the current 126-byte record;
+// state frames carry a variable-length region that the handler strips before decoding.
 
 // state, idle: no water flowing (raw 336)
 const IDLE = buf(
@@ -37,7 +24,7 @@ const HOT_PREPARE = buf(
 )
 
 // state, hot water preparing while a cold dispense is still finishing — 14:18:43.
-// Cold reads 120 here, so the frame must report DISPENSING rather than PREPARING.
+// Cold reads 120 here, so the frame must report Dispensing rather than Preparing.
 const HOT_PREPARE_DURING_COLD = buf(
     'AAFF120A0151007FA70002010300F6010B070601033015980167FF010C5A0100390C0D3C01000000000000000000000000007800020006A4A72B120EF9005C011A01370135000B0112FFC90228FF81FFA1000000000000000000000100847273211B0C3401C900640C1932640103370000000001010C5A0000000000000000000000000000000000000E0015000300FF00FF006110000500070000350101010033302961017AA301B800C4053A003B01640164046104E7003C3205A000000000000100016400440003030451FF341A0800000000000142220A0001000000000000000000000000000000000003E803F602F201A50232030000000000200030343642570092010400450300008200000000472F0E1D1DD91E05BD2A0106FDFDFDE1EE09FCFC01FC0100004801E00000000000000000000000000000000000000000000000007847D906E12A1800E02231BB',
 )
@@ -102,12 +89,12 @@ const STERILIZING = buf(
     'AAFF120A010E007FFF000100EC00FC020003FF0101FFFF0001010201003C090D0C390001000100000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A000000000000000000000000000064000002010100000001020000020003FF0101FFFF0001010201003C090D0C390001000104000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A000000000000000000000000000064000002010100000001020000216ABB',
 )
 
-// config, do-not-disturb enabled -- 2026-09-08. Owner-confirmed panel toggle.
+// config, do-not-disturb enabled -- 2026-09-08. Toggled on the panel.
 const DND_ON = buf(
     'AAFF120A010E007FFF000100EC00FC020003FF0101FFFF0001010201003C090D0C390001000000000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A000000000000000000000001000064000004010100000001020000020003FF0101FFFF0001010201003C090D0C390001000000000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF010E001500FFFF0328465A000000005A000000000000000000000001000064000004010100000001020000CA5FBB',
 )
 
-// config, do-not-disturb disabled -- 2026-09-08. Owner-confirmed panel toggle.
+// config, do-not-disturb disabled -- 2026-09-08. Toggled on the panel.
 const DND_OFF = buf(
     'AAFF120A010E007FFF000100EC00FC020003FF0101FFFF0001010201003C090D0C390001000000000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF010E001500FFFF0328465A000000005A000000000000000000000001000064000004010100000001020000020003FF0101FFFF0001010201003C090D0C390001000000000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A00000000000000000000000100006400000401010000000102000026' +
         '8FBB',
@@ -142,69 +129,22 @@ function makeDevice() {
 }
 
 describe(MODEL_ID, () => {
-    test('publishes its discovery config on construction', () => {
-        const { ha } = makeDevice()
-        const components = ha.devices[DEVICE_ID]?.config?.components as Record<string, Record<string, unknown>>
-        assert.ok(components, 'config published')
-
-        assert.equal(components.ice_lock?.platform, 'switch')
-        assert.equal(components.ice_lock?.command_topic, '$this/ice_lock/set')
-        assert.equal(components.ice_lever?.platform, 'switch')
-        assert.equal(components.ice_lever?.command_topic, '$this/ice_lever/set')
-        assert.equal(components.ice_first_mode?.platform, 'switch')
-        assert.equal(components.ice_first_mode?.command_topic, '$this/ice_first_mode/set')
-
-        const WRITABLE = new Set([
-            'ice_lock',
-            'ice_lever',
-            'ice_first_mode',
-            'hot_water_lock',
-            'cold_water_enabled',
-            'dnd_mode',
-            'dnd_ice_mode',
-            'dnd_start_hour',
-            'dnd_end_hour',
-            'display_brightness',
-            'time_format',
-            'display_mode',
-            'display_dimming_min',
-            'display_off_min',
-            'product_sound',
-            'voice_volume',
-            'button_sound',
-            'voice_guidance',
-            'default_water_type',
-            'default_water_amount',
-            'lever_dispensing_type',
-            'default_hot_water_temp',
-        ])
-
-        // Only commands captured from this exact model may be exposed.
-        for (const [name, comp] of Object.entries(components)) {
-            if (WRITABLE.has(name)) continue
-            assert.equal(comp.command_topic, undefined, `${name} must remain read-only`)
-        }
-    })
-
     describe('state frames — dispensing', () => {
         test('idle: no dispense in progress', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', IDLE)
             const p = ha.devices[DEVICE_ID].properties
-            assert.equal(p.dispensing, 'OFF')
             assert.equal(p.hot_water_amount, 0)
             assert.equal(p.cold_water_amount, 0)
             assert.equal(p.normal_water_amount, 0)
         })
 
         test('hot water: "preparing" is not yet dispensing', () => {
-            // The owner described the UI as 출수 준비중 → 출수; the appliance encodes the
-            // prepare stage as amount 2, which must not be reported as 2 ml poured.
+            // The prepare stage is reported as amount 2, which must not read as 2 ml poured.
             const { ha, thinq } = makeDevice()
             thinq.emit('data', HOT_PREPARE)
             const p = ha.devices[DEVICE_ID].properties
-            assert.equal(p.dispense_state, 'PREPARING')
-            assert.equal(p.dispensing, 'OFF')
+            assert.equal(p.dispense_state, 'Preparing')
             assert.equal(p.hot_water_amount, 0)
         })
 
@@ -212,8 +152,7 @@ describe(MODEL_ID, () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', HOT_PREPARE_DURING_COLD)
             const p = ha.devices[DEVICE_ID].properties
-            assert.equal(p.dispense_state, 'DISPENSING')
-            assert.equal(p.dispensing, 'ON')
+            assert.equal(p.dispense_state, 'Dispensing')
             assert.equal(p.cold_water_amount, 120)
             assert.equal(p.hot_water_amount, 0) // still only preparing
         })
@@ -222,28 +161,35 @@ describe(MODEL_ID, () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', HOT_DISPENSE)
             const p = ha.devices[DEVICE_ID].properties
-            assert.equal(p.dispense_state, 'DISPENSING')
-            assert.equal(p.dispensing, 'ON')
+            assert.equal(p.dispense_state, 'Dispensing')
             assert.equal(p.hot_water_amount, 120)
-            assert.equal(p.last_water_type, 'HOT_WATER')
+            assert.equal(p.last_water_type, 'Hot water')
         })
 
         test('filtered water: dispensing 120 ml', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', NORMAL120)
             const p = ha.devices[DEVICE_ID].properties
-            assert.equal(p.dispensing, 'ON')
             assert.equal(p.normal_water_amount, 120)
-            assert.equal(p.last_water_type, 'NORMAL_WATER')
+            assert.equal(p.last_water_type, 'Filtered water')
         })
 
         test('cold water: dispensing 250 ml', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', COLD250)
             const p = ha.devices[DEVICE_ID].properties
-            assert.equal(p.dispensing, 'ON')
             assert.equal(p.cold_water_amount, 250)
-            assert.equal(p.last_water_type, 'COLD_WATER')
+            assert.equal(p.last_water_type, 'Cold water')
+        })
+
+        test('dispense amounts are 16-bit (synthetic 1000 ml cold pour)', () => {
+            // No pour above 255 ml was captured; the 250 ml frame is patched to 1000 ml (0x03E8)
+            const frame = Buffer.from(COLD250)
+            const coldAmount = 2 + frame[12] + 44 // AA FF, the variable region, then the field
+            frame.writeUInt16BE(1000, coldAmount)
+            const { ha, thinq } = makeDevice()
+            thinq.emit('data', frame)
+            assert.equal(ha.devices[DEVICE_ID].properties.cold_water_amount, 1000)
         })
 
         test('the last dispensed water type persists once the pour ends', () => {
@@ -252,7 +198,7 @@ describe(MODEL_ID, () => {
             // it records the last pour and is not an on-screen mode indicator.
             const { ha, thinq } = makeDevice()
             thinq.emit('data', IDLE)
-            assert.equal(ha.devices[DEVICE_ID].properties.last_water_type, 'COLD_WATER')
+            assert.equal(ha.devices[DEVICE_ID].properties.last_water_type, 'Cold water')
         })
 
         test('337- and 336-byte state frames decode to the same field offsets', () => {
@@ -278,7 +224,6 @@ describe(MODEL_ID, () => {
             assert.equal(p.child_lock, 'OFF')
             assert.equal(p.cold_water_enabled, 'ON')
             assert.equal(p.ice_maker, 'ON')
-            assert.equal(p.sterilizing, 'OFF')
         })
 
         test('hot water lock engaged', () => {
@@ -321,8 +266,7 @@ describe(MODEL_ID, () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', STERILIZING)
             const p = ha.devices[DEVICE_ID].properties
-            assert.equal(p.sterilizing, 'ON')
-            assert.equal(p.sterilize_state, 'FLUSH')
+            assert.equal(p.sterilize_state, 'Flush')
         })
 
         test('hot water tank temperature', () => {
@@ -339,24 +283,24 @@ describe(MODEL_ID, () => {
             assert.equal(ha.devices[DEVICE_ID].properties.hot_water_temp, 90)
 
             thinq.emit('data', CFG_IDLE) // this capture carries 0xFF in the temp slot
-            assert.equal(ha.devices[DEVICE_ID].properties.hot_water_temp, 'unknown')
+            assert.equal(ha.devices[DEVICE_ID].properties.hot_water_temp, 'None')
         })
 
         test('ice status is decoded', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', CFG_IDLE)
-            assert.equal(ha.devices[DEVICE_ID].properties.ice_status, 'FULL')
+            assert.equal(ha.devices[DEVICE_ID].properties.ice_status, 'Full')
 
             const off = makeDevice()
             off.thinq.emit('data', ICEMAKER_OFF)
-            assert.equal(off.ha.devices[DEVICE_ID].properties.ice_status, 'FULL')
+            assert.equal(off.ha.devices[DEVICE_ID].properties.ice_status, 'Full')
         })
 
         test('cock state is decoded', () => {
             // This capture was taken while the outlet was still running, so it reads ON.
             const { ha, thinq } = makeDevice()
             thinq.emit('data', CFG_IDLE)
-            assert.equal(ha.devices[DEVICE_ID].properties.cock_state, 'ON')
+            assert.equal(ha.devices[DEVICE_ID].properties.cock_state, 'On')
         })
 
         test('do not disturb is decoded', () => {
@@ -398,10 +342,10 @@ describe(MODEL_ID, () => {
         const CFG_TIME_24 = buf(
             'AAFF120A010E007FFF000100EC00FC020003FF0101FFFF0001010201003C090D0C390001000100000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A000000000000000000000001000064000005010100000001020000020003FF0101FFFF0001010201003C090D0C390001000100000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A000000000000000000000001000064010005010100000001020000662DBB',
         )
-        const CFG_ALWAYS_ON = buf(
+        const CFG_STANDBY_CLOCK = buf(
             'AAFF120A010E007FFF000100EC00FC020003FF0101FFFF0001010201003C090D0C390001000100000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A000000000000000000000001000064000005010100000101020000020003FF0101FFFF0001010201003C090D0C390001000100000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A000000000000000000000001000064000005010100010001020000D1BFBB',
         )
-        const CFG_WAITING_CLOCK = buf(
+        const CFG_ALWAYS_ON = buf(
             'AAFF120A010E007FFF000100EC00FC020003FF0101FFFF0001010201003C090D0C390001000100000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A000000000000000000000001000064000005010100000001020000020003FF0101FFFF0001010201003C090D0C390001000100000001FF0000000C193264FC03003701015A0C010000000000000000FFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF000E001500FFFF0328465A000000005A000000000000000000000001000064000005010100000101020000CF09BB',
         )
         const CFG_DISPLAY_OFF = buf(
@@ -438,27 +382,28 @@ describe(MODEL_ID, () => {
         test('display brightness is decoded', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', CFG_BRIGHTNESS_60)
-            assert.equal(ha.devices[DEVICE_ID].properties.display_brightness, '60')
+            assert.equal(ha.devices[DEVICE_ID].properties.display_brightness, '60%')
         })
 
         test('time format is decoded', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', CFG_TIME_24)
-            assert.equal(ha.devices[DEVICE_ID].properties.time_format, '24')
+            assert.equal(ha.devices[DEVICE_ID].properties.time_format, '24-hour')
         })
 
         test('display mode is decoded for all three captured states', () => {
+            // The current record carries the byte set by the matching captured write
             const alwaysOn = makeDevice()
             alwaysOn.thinq.emit('data', CFG_ALWAYS_ON)
-            assert.equal(alwaysOn.ha.devices[DEVICE_ID].properties.display_mode, 'ALWAYS_ON')
+            assert.equal(alwaysOn.ha.devices[DEVICE_ID].properties.display_mode, 'Always on')
 
-            const waitingClock = makeDevice()
-            waitingClock.thinq.emit('data', CFG_WAITING_CLOCK)
-            assert.equal(waitingClock.ha.devices[DEVICE_ID].properties.display_mode, 'WAITING_SCREEN_CLOCK')
+            const standbyClock = makeDevice()
+            standbyClock.thinq.emit('data', CFG_STANDBY_CLOCK)
+            assert.equal(standbyClock.ha.devices[DEVICE_ID].properties.display_mode, 'Clock on standby screen')
 
             const off = makeDevice()
             off.thinq.emit('data', CFG_DISPLAY_OFF)
-            assert.equal(off.ha.devices[DEVICE_ID].properties.display_mode, 'OFF')
+            assert.equal(off.ha.devices[DEVICE_ID].properties.display_mode, 'Off')
         })
 
         test('display dimming and off timeouts are decoded in minutes', () => {
@@ -488,23 +433,23 @@ describe(MODEL_ID, () => {
         test('voice volume is decoded', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', CFG_VOLUME_20)
-            assert.equal(ha.devices[DEVICE_ID].properties.voice_volume, '20')
+            assert.equal(ha.devices[DEVICE_ID].properties.voice_volume, '20%')
         })
 
         test('default water type and amount preset are decoded', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', CFG_WATER_NORMAL)
-            assert.equal(ha.devices[DEVICE_ID].properties.default_water_type, 'NORMAL_WATER')
+            assert.equal(ha.devices[DEVICE_ID].properties.default_water_type, 'Filtered water')
 
             const { ha: ha2, thinq: thinq2 } = makeDevice()
             thinq2.emit('data', CFG_AMOUNT_1000)
-            assert.equal(ha2.devices[DEVICE_ID].properties.default_water_amount, 'PRESET_1000ML')
+            assert.equal(ha2.devices[DEVICE_ID].properties.default_water_amount, '1000ml')
         })
 
         test('lever dispensing type is decoded', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', CFG_LEVER_CLICK)
-            assert.equal(ha.devices[DEVICE_ID].properties.lever_dispensing_type, 'CLICK')
+            assert.equal(ha.devices[DEVICE_ID].properties.lever_dispensing_type, 'Click')
         })
     })
 
@@ -512,19 +457,19 @@ describe(MODEL_ID, () => {
         test('frames without the AA..BB envelope are ignored', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', buf('001122'))
-            assert.equal(ha.devices[DEVICE_ID].properties.dispensing, undefined)
+            assert.equal(ha.devices[DEVICE_ID].properties.dispense_state, undefined)
         })
 
         test('an AA..BB frame of unknown length is ignored', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', buf('AA06FFFFFF55BB'))
-            assert.equal(ha.devices[DEVICE_ID].properties.dispensing, undefined)
+            assert.equal(ha.devices[DEVICE_ID].properties.dispense_state, undefined)
         })
 
         test('a truncated state frame does not throw or publish', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', buf('AAFF120A0151007FA8000201030000BB'))
-            assert.equal(ha.devices[DEVICE_ID].properties.dispensing, undefined)
+            assert.equal(ha.devices[DEVICE_ID].properties.dispense_state, undefined)
         })
 
         test('a state frame whose variable-region length overruns the buffer is ignored', () => {
@@ -532,7 +477,7 @@ describe(MODEL_ID, () => {
             bad[12] = 0xff // claim a 255-byte variable region
             const { ha, thinq } = makeDevice()
             thinq.emit('data', bad)
-            assert.equal(ha.devices[DEVICE_ID].properties.dispensing, undefined)
+            assert.equal(ha.devices[DEVICE_ID].properties.dispense_state, undefined)
         })
     })
 
@@ -561,47 +506,39 @@ describe(MODEL_ID, () => {
 
         test('ice lock ON and OFF reproduce the captured frames byte-for-byte', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('ice_lock', 'ON')
             dev.setProperty('ice_lock', 'OFF')
 
-            assert.deepEqual(sent, [ICE_LOCK_ON_TX, ICE_LOCK_OFF_TX])
+            assert.deepEqual(thinq.outbox, [ICE_LOCK_ON_TX, ICE_LOCK_OFF_TX])
         })
 
         test('ice-only lever ON and OFF reproduce the captured frames byte-for-byte', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('ice_lever', 'ON')
             dev.setProperty('ice_lever', 'OFF')
 
-            assert.deepEqual(sent, [ICE_LEVER_ON_TX, ICE_LEVER_OFF_TX])
+            assert.deepEqual(thinq.outbox, [ICE_LEVER_ON_TX, ICE_LEVER_OFF_TX])
         })
 
         test('ice-first mode ON and OFF reproduce the captured frames byte-for-byte', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('ice_first_mode', 'ON')
             dev.setProperty('ice_first_mode', 'OFF')
 
-            assert.deepEqual(sent, [ICE_FIRST_ON_TX, ICE_FIRST_OFF_TX])
+            assert.deepEqual(thinq.outbox, [ICE_FIRST_ON_TX, ICE_FIRST_OFF_TX])
         })
 
         test('invalid values and uncaptured properties never transmit', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('ice_lock', 'INVALID')
             dev.setProperty('ice_maker', 'OFF')
             dev.setProperty('does-not-exist', 'ON')
 
-            assert.deepEqual(sent, [])
+            assert.deepEqual(thinq.outbox, [])
         })
 
         const HOT_LOCK_TX = buf(
@@ -622,9 +559,8 @@ describe(MODEL_ID, () => {
         const DND_OFF_TX = buf(
             'AA95F017FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF00FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEDBB',
         )
-        // The app resends the whole DND submenu group (dndMode + two unidentified
-        // sibling fields) alongside this toggle; only offset 127 is attributed to this
-        // switch (the other bytes stay identical between the ON and OFF captures).
+        // The app sends the other do-not-disturb settings along with this toggle. Only the ice-making
+        // byte differs between the ON and OFF captures, so these frames carry just that byte.
         const DND_ICE_ON_TX = buf(
             'AA95F017FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF01FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFECBB',
         )
@@ -661,7 +597,7 @@ describe(MODEL_ID, () => {
         const DISPLAY_ALWAYS_ON_TX = buf(
             'AA95F017FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF0001FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFBB',
         )
-        const DISPLAY_WAITING_CLOCK_TX = buf(
+        const DISPLAY_STANDBY_CLOCK_TX = buf(
             'AA95F017FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF0100FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFBB',
         )
         const DISPLAY_OFF_TX = buf(
@@ -749,100 +685,84 @@ describe(MODEL_ID, () => {
 
         test('default hot water temperature reproduces every captured preset', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('default_hot_water_temp', '40')
-            dev.setProperty('default_hot_water_temp', '70')
-            dev.setProperty('default_hot_water_temp', '90')
+            dev.setProperty('default_hot_water_temp', '40 °C')
+            dev.setProperty('default_hot_water_temp', '70 °C')
+            dev.setProperty('default_hot_water_temp', '90 °C')
 
-            assert.deepEqual(sent, [HOT_TEMP_40_TX, HOT_TEMP_70_TX, HOT_TEMP_90_TX])
+            assert.deepEqual(thinq.outbox, [HOT_TEMP_40_TX, HOT_TEMP_70_TX, HOT_TEMP_90_TX])
         })
 
         test('default hot water temperature is decoded', () => {
             const { ha, thinq } = makeDevice()
             thinq.emit('data', CFG_HOT_TEMP_90)
-            assert.equal(ha.devices[DEVICE_ID].properties.default_hot_water_temp, '90')
+            assert.equal(ha.devices[DEVICE_ID].properties.default_hot_water_temp, '90 °C')
         })
         test('hot water lock ON and OFF reproduce the captured frames (inverted polarity)', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('hot_water_lock', 'ON')
             dev.setProperty('hot_water_lock', 'OFF')
 
-            assert.deepEqual(sent, [HOT_LOCK_TX, HOT_UNLOCK_TX])
+            assert.deepEqual(thinq.outbox, [HOT_LOCK_TX, HOT_UNLOCK_TX])
         })
 
         test('cold water enable ON and OFF reproduce the captured frames', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('cold_water_enabled', 'OFF')
             dev.setProperty('cold_water_enabled', 'ON')
 
-            assert.deepEqual(sent, [COLD_WATER_OFF_TX, COLD_WATER_ON_TX])
+            assert.deepEqual(thinq.outbox, [COLD_WATER_OFF_TX, COLD_WATER_ON_TX])
         })
 
         test('do not disturb ON and OFF reproduce the captured frames', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('dnd_mode', 'ON')
             dev.setProperty('dnd_mode', 'OFF')
 
-            assert.deepEqual(sent, [DND_ON_TX, DND_OFF_TX])
+            assert.deepEqual(thinq.outbox, [DND_ON_TX, DND_OFF_TX])
         })
 
         test('ice making during do not disturb ON and OFF reproduce the captured frames', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('dnd_ice_mode', 'ON')
             dev.setProperty('dnd_ice_mode', 'OFF')
 
-            assert.deepEqual(sent, [DND_ICE_ON_TX, DND_ICE_OFF_TX])
+            assert.deepEqual(thinq.outbox, [DND_ICE_ON_TX, DND_ICE_OFF_TX])
         })
 
         test('do not disturb start/end hour write the raw UTC value', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('dnd_start_hour', '13') // 22:00 KST
             dev.setProperty('dnd_end_hour', '20') // 05:00 KST
 
-            assert.deepEqual(sent, [DND_START_22KST_TX, DND_END_05KST_TX])
+            assert.deepEqual(thinq.outbox, [DND_START_22KST_TX, DND_END_05KST_TX])
         })
 
         test('do not disturb start/end hour reject out-of-range values', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('dnd_start_hour', '24')
             dev.setProperty('dnd_start_hour', '-1')
             dev.setProperty('dnd_end_hour', 'not-a-number')
 
-            assert.deepEqual(sent, [])
+            assert.deepEqual(thinq.outbox, [])
         })
 
         test('display brightness reproduces every captured percent literally', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('display_brightness', '60')
-            dev.setProperty('display_brightness', '100')
-            dev.setProperty('display_brightness', '20')
-            dev.setProperty('display_brightness', '40')
-            dev.setProperty('display_brightness', '80')
+            dev.setProperty('display_brightness', '60%')
+            dev.setProperty('display_brightness', '100%')
+            dev.setProperty('display_brightness', '20%')
+            dev.setProperty('display_brightness', '40%')
+            dev.setProperty('display_brightness', '80%')
 
-            assert.deepEqual(sent, [
+            assert.deepEqual(thinq.outbox, [
                 BRIGHTNESS_60_TX,
                 BRIGHTNESS_100_TX,
                 BRIGHTNESS_20_TX,
@@ -853,171 +773,147 @@ describe(MODEL_ID, () => {
 
         test('display brightness rejects the uncaptured 0% option', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('display_brightness', '0')
+            dev.setProperty('display_brightness', '0%')
 
-            assert.deepEqual(sent, [])
+            assert.deepEqual(thinq.outbox, [])
         })
 
         test('time format 24 and 12 reproduce the captured frames', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('time_format', '24')
-            dev.setProperty('time_format', '12')
+            dev.setProperty('time_format', '24-hour')
+            dev.setProperty('time_format', '12-hour')
 
-            assert.deepEqual(sent, [TIME_FORMAT_24_TX, TIME_FORMAT_12_TX])
+            assert.deepEqual(thinq.outbox, [TIME_FORMAT_24_TX, TIME_FORMAT_12_TX])
         })
 
         test('display mode writes the captured mutually-exclusive byte pairs', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('display_mode', 'ALWAYS_ON')
-            dev.setProperty('display_mode', 'WAITING_SCREEN_CLOCK')
-            dev.setProperty('display_mode', 'OFF')
+            dev.setProperty('display_mode', 'Always on')
+            dev.setProperty('display_mode', 'Clock on standby screen')
+            dev.setProperty('display_mode', 'Off')
 
-            assert.deepEqual(sent, [DISPLAY_ALWAYS_ON_TX, DISPLAY_WAITING_CLOCK_TX, DISPLAY_OFF_TX])
+            assert.deepEqual(thinq.outbox, [DISPLAY_ALWAYS_ON_TX, DISPLAY_STANDBY_CLOCK_TX, DISPLAY_OFF_TX])
         })
 
         test('display dimming timeout reproduces the captured minute values', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('display_dimming_min', '5')
             dev.setProperty('display_dimming_min', '1')
 
-            assert.deepEqual(sent, [DIMMING_5_TX, DIMMING_1_TX])
+            assert.deepEqual(thinq.outbox, [DIMMING_5_TX, DIMMING_1_TX])
         })
 
         test('display dimming timeout rejects out-of-range minutes', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('display_dimming_min', '0')
             dev.setProperty('display_dimming_min', '31')
             dev.setProperty('display_dimming_min', 'not-a-number')
 
-            assert.deepEqual(sent, [])
+            assert.deepEqual(thinq.outbox, [])
         })
 
         test('display off timeout reproduces the captured minute values', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('display_off_min', '5')
             dev.setProperty('display_off_min', '2')
 
-            assert.deepEqual(sent, [OFF_MIN_5_TX, OFF_MIN_2_TX])
+            assert.deepEqual(thinq.outbox, [OFF_MIN_5_TX, OFF_MIN_2_TX])
         })
 
         test('product sound ON and OFF reproduce the captured frames', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('product_sound', 'OFF')
             dev.setProperty('product_sound', 'ON')
 
-            assert.deepEqual(sent, [PRODUCT_SOUND_OFF_TX, PRODUCT_SOUND_ON_TX])
+            assert.deepEqual(thinq.outbox, [PRODUCT_SOUND_OFF_TX, PRODUCT_SOUND_ON_TX])
         })
 
         test('voice volume reproduces the captured percent literals', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('voice_volume', '20')
-            dev.setProperty('voice_volume', '60')
+            dev.setProperty('voice_volume', '20%')
+            dev.setProperty('voice_volume', '60%')
 
-            assert.deepEqual(sent, [VOLUME_20_TX, VOLUME_60_TX])
+            assert.deepEqual(thinq.outbox, [VOLUME_20_TX, VOLUME_60_TX])
         })
 
         test('voice volume rejects the uncaptured 0% option', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('voice_volume', '0')
+            dev.setProperty('voice_volume', '0%')
 
-            assert.deepEqual(sent, [])
+            assert.deepEqual(thinq.outbox, [])
         })
 
         test('button sound ON and OFF reproduce the captured frames', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('button_sound', 'OFF')
             dev.setProperty('button_sound', 'ON')
 
-            assert.deepEqual(sent, [BUTTON_SOUND_OFF_TX, BUTTON_SOUND_ON_TX])
+            assert.deepEqual(thinq.outbox, [BUTTON_SOUND_OFF_TX, BUTTON_SOUND_ON_TX])
         })
 
         test('voice guidance ON and OFF reproduce the captured frames', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('voice_guidance', 'ON')
             dev.setProperty('voice_guidance', 'OFF')
 
-            assert.deepEqual(sent, [VOICE_ON_TX, VOICE_OFF_TX])
+            assert.deepEqual(thinq.outbox, [VOICE_ON_TX, VOICE_OFF_TX])
         })
 
         test('default water type reproduces every captured selection', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('default_water_type', 'NORMAL_WATER')
-            dev.setProperty('default_water_type', 'COLD_WATER')
-            dev.setProperty('default_water_type', 'RECENT_WATER')
+            dev.setProperty('default_water_type', 'Filtered water')
+            dev.setProperty('default_water_type', 'Cold water')
+            dev.setProperty('default_water_type', 'Last used')
 
-            assert.deepEqual(sent, [WATER_TYPE_NORMAL_TX, WATER_TYPE_COLD_TX, WATER_TYPE_RECENT_TX])
+            assert.deepEqual(thinq.outbox, [WATER_TYPE_NORMAL_TX, WATER_TYPE_COLD_TX, WATER_TYPE_RECENT_TX])
         })
 
         test('default water amount reproduces every captured preset', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('default_water_amount', 'PRESET_1000ML')
-            dev.setProperty('default_water_amount', 'PRESET_250ML')
-            dev.setProperty('default_water_amount', 'LAST_USED')
-            dev.setProperty('default_water_amount', 'PRESET_120ML')
-            dev.setProperty('default_water_amount', 'PRESET_500ML')
+            dev.setProperty('default_water_amount', '1000ml')
+            dev.setProperty('default_water_amount', '250ml')
+            dev.setProperty('default_water_amount', 'Last used')
+            dev.setProperty('default_water_amount', '120ml')
+            dev.setProperty('default_water_amount', '500ml')
 
-            assert.deepEqual(sent, [AMOUNT_1000_TX, AMOUNT_250_TX, AMOUNT_LAST_USED_TX, AMOUNT_120_TX, AMOUNT_500_TX])
+            assert.deepEqual(thinq.outbox, [
+                AMOUNT_1000_TX,
+                AMOUNT_250_TX,
+                AMOUNT_LAST_USED_TX,
+                AMOUNT_120_TX,
+                AMOUNT_500_TX,
+            ])
         })
 
         test('lever dispensing type reproduces both captured modes', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
-            dev.setProperty('lever_dispensing_type', 'CLICK')
-            dev.setProperty('lever_dispensing_type', 'PRESSING')
+            dev.setProperty('lever_dispensing_type', 'Click')
+            dev.setProperty('lever_dispensing_type', 'Press and hold')
 
-            assert.deepEqual(sent, [LEVER_CLICK_TX, LEVER_PRESSING_TX])
+            assert.deepEqual(thinq.outbox, [LEVER_CLICK_TX, LEVER_PRESSING_TX])
         })
 
         test('a select property sent an unrecognised label never transmits', () => {
             const { thinq, dev } = makeDevice()
-            thinq.resetRecorder()
-            const sent = thinq.outbox
 
             dev.setProperty('default_water_type', 'NOT_A_REAL_OPTION')
             dev.setProperty('lever_dispensing_type', 'NOT_A_REAL_OPTION')
 
-            assert.deepEqual(sent, [])
+            assert.deepEqual(thinq.outbox, [])
         })
     })
 

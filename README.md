@@ -27,22 +27,23 @@ the second one is the model it is sold as.
 
 #### Fridges
 
-| ThinQ model     | Appliance                                                    | Support                                                                                     |
-| --------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| 2REF11EIDA\_\_4 | LF28H8330S, Standard-Depth 4-Door French Door Refrigerator   | 🫤 preliminary support                                                                      |
-| 2REF11EIDG\_\_4 | LRFXC2606S / LRFXS3106S, 3-Door French Door Refrigerator     | 👍 setpoints, Ice Plus, Sabbath, Smart Learner, filters, water use                          |
-| 2RES1VE61NFA2   | GSJV70PZTE, Side by Side Refrigerator                        | 🫤 preliminary support                                                                      |
-| 2RES1VE41PFA2   | (model name unknown)                                         | 🫤 preliminary support: setpoints, express freeze, per-door sensors, water filter           |
-| 2REB1GLVB1\_\_2 | GSB470BASZ, American Style Side by Side Refrigerator         | 🫤 preliminary support                                                                      |
-| 2REBGLUB_2P\_\_ | GBBSJ2CCEP, Bottom Freezer Refrigerator                      | 👍 setpoints, modes, door usage, energy                                                     |
-| 2REBGLUBD1P_A   | GBBSJ11ESW, Bottom Freezer Refrigerator                      | 👍                                                                                          |
-| 2RES1VE600FWC   | GA-B509CMUM                                                  | 🫤 preliminary support                                                                      |
-| 2RES1VE61NFWA   | GSX961MCCZ, InstaView Door-in-Door Side by Side Refrigerator | 🫤 preliminary support                                                                      |
-| 2REF11EBIVPC4   | (model name unknown)                                         | 🫤 preliminary support: fridge/freezer temperature, door open, express freeze, Shabbat mode |
-| 2REFT1DIC4P_U   | GF-V700BSLC, InstaView Craft Ice French Door Refrigerator    | 🫤 preliminary support                                                                      |
-| 2REFTBDII4P_U   | GF-L500MBL                                                   | 🫤 preliminary support                                                                      |
-| 2REF11EII\_\_M2 | LMXS28626S, 4-Door French Door Refrigerator                  | 🫤 preliminary support                                                                      |
-| 2REF11EICT\_\_4 | LRYXC2606S, 3-Door French Door Refrigerator                  | 👍 setpoints, Ice Plus, Sabbath, Smart Learner, Craft Ice, filters, water use               |
+| ThinQ model     | Appliance                                                    | Support                                                                                                   |
+| --------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| 2REF11EIDA\_\_4 | LF28H8330S, Standard-Depth 4-Door French Door Refrigerator   | 🫤 preliminary support                                                                                    |
+| 2REF11EIDG\_\_4 | LRFXC2606S / LRFXS3106S, 3-Door French Door Refrigerator     | 👍 setpoints, Ice Plus, Sabbath, Smart Learner, filters, water use                                        |
+| 2RES1VE61NFA2   | GSJV70PZTE, Side by Side Refrigerator                        | 🫤 preliminary support                                                                                    |
+| 2RES1VE41PFA2   | (model name unknown)                                         | 🫤 preliminary support: setpoints, express freeze, per-door sensors, water filter                         |
+| 2RES1VE61PFA2   | GC-L257SLP (two-door)                                        | 👍 setpoints, doors, Express Cool/Freeze, water filter, Smart Learner (read-only)                         |
+| 2REB1GLVB1\_\_2 | GSB470BASZ, American Style Side by Side Refrigerator         | 🫤 preliminary support                                                                                    |
+| 2REBGLUB_2P\_\_ | GBBSJ2CCEP, Bottom Freezer Refrigerator                      | 👍 setpoints, modes, door usage, energy                                                                   |
+| 2REBGLUBD1P_A   | GBBSJ11ESW, Bottom Freezer Refrigerator                      | 👍                                                                                                        |
+| 2RES1VE600FWC   | GA-B509CMUM                                                  | 🫤 preliminary support                                                                                    |
+| 2RES1VE61NFWA   | GSX961MCCZ, InstaView Door-in-Door Side by Side Refrigerator | 🫤 preliminary support                                                                                    |
+| 2REF11EBIVPC4   | (model name unknown)                                         | 🫤 preliminary support: fridge/freezer temperature, door open, express freeze, Shabbat mode               |
+| 2REFT1DIC4P_U   | GF-V700BSLC, InstaView Craft Ice French Door Refrigerator    | 🫤 preliminary support                                                                                    |
+| 2REFTBDII4P_U   | GF-L500MBL                                                   | 🫤 preliminary support                                                                                    |
+| 2REF11EII\_\_M2 | LMXS28626S, 4-Door French Door Refrigerator                  | 🫤 preliminary support                                                                                    |
+| 2REF11EICT\_\_4 | LRYXC2606S, 3-Door French Door Refrigerator                  | 👍 setpoints, Ice Plus, Sabbath, Smart Learner, Craft Ice, filters, water use                             |
 | ThinQ model     | Appliance                                                    | Support                                                                                                   |
 | --------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
 | 2REF11EICDX_2   | LHFS28XBS, French Door Refrigerator                          | 🫤 °F/°C setpoints, Ice Plus, Craft Ice, Sabbath, Smart Learner, Smart Grid, filter diagnostics and doors |
@@ -57,7 +58,7 @@ the second one is the model it is sold as.
 | 2REFT1DIC4P_U   | GF-V700BSLC, InstaView Craft Ice French Door Refrigerator    | 🫤 preliminary support                                                                                    |
 | 2REFTBDII4P_U   | GF-L500MBL                                                   | 🫤 preliminary support                                                                                    |
 | 2REF11EII\_\_M2 | LMXS28626S, 4-Door French Door Refrigerator                  | 🫤 preliminary support                                                                                    |
-| 2REF12EII_N_2   | GC-L228FTL1, French Door Refrigerator                        | 🫤 preliminary support                                                                      |
+| 2REF12EII_N_2   | GC-L228FTL1, French Door Refrigerator                        | 🫤 preliminary support                                                                                    |
 
 #### Washing machines
 
@@ -69,6 +70,7 @@ the second one is the model it is sold as.
 | Y_V8_Y\_\_\_W.B_2QEUK                            | F2WR709S2W, Front-Loading Washing Machine        | 🫤 preliminary support       |
 | F_V7_Y\_\_\_W.B_2QEUK                            | F4WV508S2E, Front-Loading Washing Machine        | 🫤 preliminary support       |
 | F_V8_Y\_\_\_W.B_2QEUK                            | F4WV709P1E, Front-Loading Washing Machine        | 🫤 preliminary support       |
+| F_V3_Y\_\_\_W.B_2QEUK                            | F82AV35WHS, Front-Loading Washing Machine        | 👍 mostly working            |
 | F_V\_\_Y\_\_\_W.B_2QEUK                          | TW4V9RW9W                                        | 🫤 preliminary support       |
 | F_V\_\_Y\_\_\_W.B\_\_QEUK                        | WV9-1609B, Front-Load Washing Machine            | 🫤 preliminary support       |
 | F_VB_Y\_\_\_W.B_2QEUK                            | F4WV710ATR, Front-Loading Washing Machine        | 🫤 preliminary support       |
@@ -85,17 +87,20 @@ the second one is the model it is sold as.
 | F3P2CYUBE\_\_                                    | WM4000HWA, Front-Load Washing Machine            | 👍 full local control        |
 | F3P2CYVAT\_\_                                    | WM3600HWA Front-Load Washing Machine             | 🫤 preliminary support       |
 | F3P2CYUBE\_\_                                    | WM4000HWA, Front-Load Washing Machine            | 👍 full local control        |
+| F3P2CYUBW\_\_                                    | WM3850HVA, Front-Load Washing Machine            | 👍 full local control        |
 | F3L7CYK5W_US_WIFI                                | (model name unknown), Front-Load Washing Machine | 👍 mostly working            |
 | F3L2CYV5W_WIFI                                   | WM3700HVA, Front-Load Washing Machine            | 👍 mostly working, read-only |
 | F3P3CYK2\_                                       | WM4200HBA, Front-Load Washing Machine            | 👍 mostly working            |
 | F3S1CWKB\_\_                                     | WKEX200HBA WashTower washer unit                 | 👍 mostly working            |
 | F_V\_\_F\_\_\_W.B_1QEUK, F_VA_F\_\_\_W.B\_\_QEUK | FV1413H2B / FV1413H2BA, Washing Machine          | 👍 mostly working            |
 | F_V7_F\_\_\_W.B\_\_QEUK                          | CV5012PC4A, Washer/Dryer Combo                   | 👍 mostly working            |
+| F_V\_\_F\_\_\_W.B\_\_QEUK                        | CV9011EC4, Smart Washer/Dryer 11 kg              | 🫤 preliminary support       |
 | FAFXU25006                                       | WM5800HVA, Front-Load Washing Machine            | 👍 mostly working, read-only |
 | F_VB_F\_\_\_W.B_2QEUK                            | CV74J7S2QA, Washer/Dryer Combo                   | 👍 mostly working            |
 | Y_V8_F\_\_\_W.B_2QEUK                            | W4WR70E61, Washer/Dryer Combo                    | 👍 mostly working            |
 | WTWN3 (ThinQ1)                                   | F4J7TN1W Washing Machine                         | 🫤 preliminary support       |
 | F_V\_\_F\_\_\_W.B\_\_ECON                        | CV9014WC2, Washer/Dryer Combo                    | 🫤 preliminary support       |
+| WTWN3H (ThinQ1)                                  | F4J7VY2WD Washing Machine                        | 🫤 preliminary support       |
 
 #### Dryers
 
@@ -104,7 +109,7 @@ the second one is the model it is sold as.
 | RV13U6AM8W_D_US_WIFI | DLE7300WE, Electric Dryer            | 🫤 preliminary support       |
 | RV13B6BSD_D_US_WIFI  | DLEX3900B, Electric Dryer            | 👍 mostly working            |
 | RV13B6ES_D_US_WIFI   | (model name unknown), Electric Dryer | 👍 mostly working            |
-| RV13D4ASJW_D_US      | DLEX4000W, Electric Dryer            | 👍 read/write, 17 downloads  |
+| RV13D4ASJW_D_US      | DLEX4000W, Electric Dryer            | 👍 full local control        |
 | RV13D5JSD_D_US       | DLEX4200B, Electric Dryer            | 👍 mostly working, read-only |
 | RV13S1AMJW_US        | WKEX200HBA WashTower dryer unit      | 👍 mostly working            |
 | BDH_D30007_US        | DLHC5502V, Heat-Pump Dryer           | 👍 mostly working, read-only |
@@ -163,16 +168,19 @@ the second one is the model it is sold as.
 
 #### Microwave ovens
 
-| ThinQ model | Appliance                                   | Support                                           |
-| ----------- | ------------------------------------------- | ------------------------------------------------- |
-| WMVEM1825   | MVEM1825D/F, Smart Over-the-Range Microwave | 👍 mostly working                                 |
-| WMVEL2137   | MVEL2033F, Over-the-Range Microwave         | 👍 mostly working, with vent fan and lamp control |
+| ThinQ model | Appliance                                             | Support                                           |
+| ----------- | ----------------------------------------------------- | ------------------------------------------------- |
+| WMVEM1825   | MVEM1825D/F, Smart Over-the-Range Microwave           | 👍 mostly working                                 |
+| WMVEL2137   | MVEL2033F, Over-the-Range Microwave                   | 👍 mostly working, with vent fan and lamp control |
+| WMHES1738   | MHES1738F, Over-the-Range Microwave                   | 👍 mostly working, with vent fan and lamp control |
+| WMVEF1337F  | MVEF1337F, Smart Low Profile Over-the-Range Microwave | 👍 mostly working, with vent fan and lamp control |
 
 #### Stylers
 
 | ThinQ model     | Appliance | Support           |
 | --------------- | --------- | ----------------- |
 | ST_B_E4H01Y_APL | S5BBP     | 👍 mostly working |
+
 The following appliances are currently supported in rethink:
 
 - Air Conditioners:
@@ -225,12 +233,20 @@ The following appliances are currently supported in rethink:
 | ThinQ model | Appliance                         | Support                                                       |
 | ----------- | --------------------------------- | ------------------------------------------------------------- |
 | HWWA9S_F2U  | A9K-CORE3S, CordZero stick vacuum | 👍 read-only status, power mode, battery, filter and air path |
+| S5MPC       | S5MPC                             | 👍 mostly working                                             |
+
+#### Water purifiers
+
+| ThinQ model     | Appliance               | Support                |
+| --------------- | ----------------------- | ---------------------- |
+| 1WPD6CMIDR\_\_3 | WD722RH, Water Purifier | 🫤 preliminary support |
 
 ### Water heaters
 
 | ThinQ model   | Appliance        | Support    |
 | ------------- | ---------------- | ---------- |
 | WHT_056905_WW | WH27S, APHWC801M | 👍 working |
+
 - Water Purifiers:
     - 🫤 WD722RH (1WPD6CMIDR\_\_3), LG PuriCare IX 2nd Water Purifier - preliminary support; ice lock, ice-only lever, ice-first mode, hot water lock, cold water enable, default hot water temperature, display and sound settings, default dispense presets and lever type are controllable
 - Ovens and Ranges:

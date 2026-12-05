@@ -81,7 +81,7 @@ describe(MODEL_ID, () => {
             'set_steam_softener',
             'set_medic_rinse',
         ]) {
-            assert.deepEqual(Object.keys(components[key]), ['platform'], `${key} is a removal tombstone only`)
+            assert.ok(!(key in components), `${key} is not exposed`)
         }
     })
 
