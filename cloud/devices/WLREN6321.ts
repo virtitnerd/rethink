@@ -11,7 +11,7 @@ import { Enum } from '@/util/enum'
 // It sends 0x40 0xEC status frames: a previous and a current 115-byte record, the current one last.
 // Every offset below was read off captures of the physical panel (door, timer and each of the six
 // cook modes). The record is much larger than the ranges' 62 bytes and its layout differs from them,
-// so the sibling handlers' offsets do not apply. Only the oven part is decoded so far, not the cooktop burners.
+// so the sibling handlers' offsets do not apply. Only the oven part is decoded so far, not individual cooktop burners.
 // Cooking stays read-only (remote start is interlocked); the Preference settings are read back from the
 // record and written like the LG app does.
 
@@ -36,6 +36,8 @@ const COOKTOP_BEEPER_VOLUME_OFFSET = 9 // the cooktop on-alert volume
 
 const DOOR_FLAGS_OFFSET = 11
 const DOOR_OPEN_MASK = 0x08
+// Set while any burner is on; the record says nothing about which burner or its level.
+const COOKTOP_ON_OFFSET = 60
 const STATE_OFFSET = 14
 const MODE_OFFSET = 15
 const SET_TEMPERATURE_OFFSET = 21
@@ -141,6 +143,15 @@ export default class Device extends AABBDevice {
                         name: 'Oven Door',
                         payload_on: 'ON',
                         payload_off: 'OFF',
+                    },
+                    cooktop_on: {
+                        platform: 'binary_sensor',
+                        icon: 'mdi:stove',
+                        unique_id: '$deviceid-cooktop_on',
+                        state_topic: '$this/cooktop_on',
+                        payload_on: 'ON',
+                        payload_off: 'OFF',
+                        name: 'Cooktop On',
                     },
                     timer: {
                         platform: 'sensor',
@@ -264,6 +275,7 @@ export default class Device extends AABBDevice {
         this.publishProperty('oven_set_temperature', setTemperature === 0 ? undefined : setTemperature)
 
         const doorOpen = (current[DOOR_FLAGS_OFFSET] & DOOR_OPEN_MASK) !== 0
+        this.publishProperty('cooktop_on', current[COOKTOP_ON_OFFSET] ? 'ON' : 'OFF')
         this.publishProperty('oven_door', doorOpen ? 'ON' : 'OFF')
 
         this.publishProperty('beeper_volume', BEEPER_VOLUMES.map(current[BEEPER_VOLUME_OFFSET]))
