@@ -48,6 +48,18 @@ const SETTING_FRAMES = {
     ),
 }
 
+// Status frames that reported the clock flags (byte 0): 12-hour and auto sync, 24-hour and auto sync,
+// 12-hour without auto sync. Each precedes the clock command the LG app sent in that state.
+const CLOCK_FLAGS_12H_AUTO = buf(
+    'AAEC40EC010100000001020000020008000000000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001020000020008000000000000000000000000000000000000001E00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004BBB',
+)
+const CLOCK_FLAGS_24H_AUTO = buf(
+    'AAEC40EC030100000001020000020008000300000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000020100000001020000020008000300000000000000000000000000000000001E000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000070BB',
+)
+const CLOCK_FLAGS_12H_MANUAL = buf(
+    'AAEC40EC030100000001020000020008000300000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010100000001020000020008000300000000000000000000000000000000001E000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000071BB',
+)
+
 const DOOR_OPEN_IDLE = buf(
     'AAEC40EC030100000001020000020008000500000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001020000020008000300000000000000000000000000000000001E00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007DBB',
 )
@@ -115,6 +127,7 @@ describe(MODEL_ID, () => {
             .filter(([, c]) => c.command_topic !== undefined)
             .map(([name]) => name)
         assert.deepEqual(writable, [
+            'clock_sync',
             'beeper_volume',
             'preheat_alarm_light',
             'temperature_unit',
@@ -261,6 +274,55 @@ describe(MODEL_ID, () => {
         dev.setProperty('beeper_volume', 'Loud')
         dev.setProperty('temperature_adjustment', '36')
         dev.setProperty('auto_conversion', 'maybe')
+        assert.equal(thinq.outbox.length, 0)
+    })
+
+    test('Sync Clock sends the time the way the LG app does', () => {
+        const cases: [Buffer, string, string][] = [
+            [
+                CLOCK_FLAGS_12H_AUTO,
+                '2026-12-04 21:54:12',
+                'AA25F043210E0936018080808080808080FF8080800107EA0C040C01000000000000802ABB',
+            ],
+            [
+                CLOCK_FLAGS_24H_AUTO,
+                '2026-12-04 23:02:18',
+                'AA25F043210E1702008080808080808080FF8080800107EA0C041201000000000000800BBB',
+            ],
+            [
+                CLOCK_FLAGS_12H_MANUAL,
+                '2026-12-04 23:02:28',
+                'AA25F043210E0B02018080808080808080FF8080800107EA0C041C000000000000008009BB',
+            ],
+        ]
+        for (const [flags, time, expected] of cases) {
+            const { thinq, dev } = makeDevice()
+            thinq.emit('data', flags)
+            thinq.resetRecorder()
+            dev.setProperty('clock_sync', time)
+            assert.equal(hex(thinq.outbox[0]), expected, time)
+        }
+    })
+
+    // No AM time has been captured yet: the PM flag is 1 in every captured afternoon command, so 0 is assumed for the morning.
+    test('Sync Clock sends midnight as hour 12 with the PM flag clear', () => {
+        const { thinq, dev } = makeDevice()
+        thinq.emit('data', CLOCK_FLAGS_12H_AUTO)
+        thinq.resetRecorder()
+        dev.setProperty('clock_sync', '2026-12-05 00:05:09')
+        const sent = thinq.outbox[0]
+        assert.equal(hex(sent).slice(8, 14), '210E0C') // 12-hour clock, so midnight is hour 12
+        assert.equal(sent[21], 0x00) // the PM flag: 6-byte header, 14 rows, then the tail's no-change marker
+    })
+
+    test('Sync Clock waits for a status record and ignores a malformed time', () => {
+        const { thinq, dev } = makeDevice()
+        thinq.resetRecorder()
+        dev.setProperty('clock_sync', '2026-12-04 21:54:12')
+        assert.equal(thinq.outbox.length, 0)
+        thinq.emit('data', CLOCK_FLAGS_12H_AUTO)
+        dev.setProperty('clock_sync', 'noon')
+        dev.setProperty('clock_sync', '2026-13-04 21:54:12')
         assert.equal(thinq.outbox.length, 0)
     })
 

@@ -21,6 +21,11 @@ const STATUS_RECORD_LENGTH = 115
 // The same status query LG's cloud sends the other ovens. This one answers it with a single 0x40 0xEB record.
 const STATUS_QUERY = 'f0ed114101000000181a0207080c14191a1e262b30353a00000000000000000000000000'
 
+// Status byte 0: bit 0 is the 12-hour clock, bit 1 is Auto Time Sync.
+const CLOCK_FLAGS_OFFSET = 0
+const CLOCK_12_HOUR_MASK = 0x01
+const CLOCK_AUTO_SYNC_MASK = 0x02
+
 // Preference settings, as the status record reports them.
 const AUTO_CONVERSION_OFFSET = 1
 const TEMPERATURE_UNIT_OFFSET = 2
@@ -68,6 +73,21 @@ const PREHEAT_ALARM_LIGHT_INDEX = 7
 const BEEPER_VOLUME_INDEX = 8
 const TEMPERATURE_UNIT_INDEX = 9
 
+// The clock rides in the same frame, after the 14 rows: no-change marker, PM flag, year (2 bytes),
+// month, day, seconds and the Auto Time Sync flag. The app always sends the 12/24-hour mode and the
+// Auto Time Sync flag with the time, so a sync echoes the ones the oven reports.
+const CLOCK_ROW_HOUR = 0
+const CLOCK_ROW_MINUTE = 1
+const CLOCK_ROW_HOUR_MODE = 2
+const CLOCK_TAIL_PM = 1
+const CLOCK_TAIL_YEAR = 2
+const CLOCK_TAIL_MONTH = 4
+const CLOCK_TAIL_DAY = 5
+const CLOCK_TAIL_SECOND = 6
+const CLOCK_TAIL_AUTO_SYNC = 7
+// HA fills in its own local time, so the oven gets the right zone whatever the server is set to.
+const CLOCK_PATTERN = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/
+
 const BEEPER_VOLUMES = Enum.of({ High: 0x02, Low: 0x01, Mute: 0x00 })
 // The display unit only; the status record keeps reporting degrees F.
 const TEMPERATURE_UNITS = Enum.of({ '°F': 0x00, '°C': 0x01 })
@@ -75,6 +95,9 @@ const MIN_TEMPERATURE_ADJUSTMENT = -35
 const MAX_TEMPERATURE_ADJUSTMENT = 35
 
 export default class Device extends AABBDevice {
+    // The 12-hour and Auto Time Sync flags of the last status record; unknown until one arrives.
+    private clockFlags?: number
+
     constructor(HA: Connection, thinq: Thinq2Device, meta: Metadata) {
         super(HA, thinq, false)
         this.setConfig(
@@ -123,6 +146,15 @@ export default class Device extends AABBDevice {
                         unique_id: '$deviceid-timer',
                         state_topic: '$this/timer',
                         name: 'Timer',
+                    },
+                    clock_sync: {
+                        platform: 'button',
+                        icon: 'mdi:clock-check-outline',
+                        entity_category: 'config',
+                        unique_id: '$deviceid-clock_sync',
+                        command_topic: '$this/clock_sync/set',
+                        command_template: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}",
+                        name: 'Sync Clock',
                     },
                     beeper_volume: {
                         platform: 'select',
@@ -192,6 +224,7 @@ export default class Device extends AABBDevice {
     }
 
     publishStatus(current: Buffer) {
+        this.clockFlags = current[CLOCK_FLAGS_OFFSET]
         this.publishProperty('oven_status', this.formatEnum('state', OVEN_STATES, current[STATE_OFFSET]))
         this.publishProperty('oven_mode', this.formatEnum('mode', OVEN_MODES, current[MODE_OFFSET]))
 
@@ -240,10 +273,40 @@ export default class Device extends AABBDevice {
                 return
             payload[TEMPERATURE_ADJUSTMENT_UNIT_INDEX] = 0
             payload[TEMPERATURE_ADJUSTMENT_INDEX] = degrees & 0xff
+        } else if (prop === 'clock_sync') {
+            this.syncClock(mqttValue)
+            return
         } else {
             this.log('unknown property', prop)
             return
         }
+        this.send(Buffer.concat([PREFERENCE_PREFIX, payload]))
+    }
+
+    syncClock(localTime: string) {
+        const match = CLOCK_PATTERN.exec(localTime)
+        if (!match) return
+
+        if (this.clockFlags === undefined) {
+            this.log('clock sync: no status received yet')
+            return
+        }
+
+        const [year, month, day, hours, minutes, seconds] = match.slice(1).map(Number)
+        if (month < 1 || month > 12 || day < 1 || day > 31 || hours > 23 || minutes > 59 || seconds > 59) return
+
+        const twelveHour = (this.clockFlags & CLOCK_12_HOUR_MASK) !== 0
+        const payload = Device.preferencePayload()
+        payload[CLOCK_ROW_HOUR] = twelveHour ? hours % 12 || 12 : hours
+        payload[CLOCK_ROW_MINUTE] = minutes
+        payload[CLOCK_ROW_HOUR_MODE] = twelveHour ? 1 : 0
+        const tail = PREFERENCE_ROWS
+        payload[tail + CLOCK_TAIL_PM] = hours >= 12 ? 1 : 0
+        payload.writeUInt16BE(year, tail + CLOCK_TAIL_YEAR)
+        payload[tail + CLOCK_TAIL_MONTH] = month
+        payload[tail + CLOCK_TAIL_DAY] = day
+        payload[tail + CLOCK_TAIL_SECOND] = seconds
+        payload[tail + CLOCK_TAIL_AUTO_SYNC] = (this.clockFlags & CLOCK_AUTO_SYNC_MASK) !== 0 ? 1 : 0
         this.send(Buffer.concat([PREFERENCE_PREFIX, payload]))
     }
 
