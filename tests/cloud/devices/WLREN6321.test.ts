@@ -160,7 +160,7 @@ describe(MODEL_ID, () => {
     test('publishes the oven components, writable only for the Preference settings', () => {
         const { ha } = makeDevice()
         const components = ha.devices[DEVICE_ID].config!.components as Record<string, Record<string, unknown>>
-        assert.deepEqual(components.oven_status.options, ['Idle', 'Preheating', 'Cooking'])
+        assert.deepEqual(components.oven_status.options, ['Idle', 'Preheating', 'Cooking', 'Cooling', 'Cleaning'])
         assert.deepEqual(components.oven_mode.options, [
             'None',
             'Bake',
@@ -168,6 +168,8 @@ describe(MODEL_ID, () => {
             'Convection Roast',
             'Broil',
             'Warm',
+            'EasyClean',
+            'Self Clean',
             'Air Fry',
         ])
         assert.equal(components.oven_set_temperature.unit_of_measurement, '°F')
