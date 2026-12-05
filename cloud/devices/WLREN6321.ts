@@ -41,6 +41,8 @@ const COOKTOP_ON_OFFSET = 60
 const STATE_OFFSET = 14
 const MODE_OFFSET = 15
 const SET_TEMPERATURE_OFFSET = 21
+// Degrees F, climbing in steps of 5 while preheating; 0 when the oven is idle.
+const CURRENT_TEMPERATURE_OFFSET = 24
 // Seconds, minutes, hours: the same order as the other ovens' timer.
 const TIMER_SECONDS_OFFSET = 28
 const TIMER_MINUTES_OFFSET = 29
@@ -133,6 +135,16 @@ export default class Device extends AABBDevice {
                         unique_id: '$deviceid-oven_set_temperature',
                         state_topic: '$this/oven_set_temperature',
                         name: 'Oven Set Temperature',
+                        unit_of_measurement: '°F',
+                    },
+                    oven_temperature: {
+                        platform: 'sensor',
+                        device_class: 'temperature',
+                        state_class: 'measurement',
+                        icon: 'mdi:thermometer',
+                        unique_id: '$deviceid-oven_temperature',
+                        state_topic: '$this/oven_temperature',
+                        name: 'Oven Temperature',
                         unit_of_measurement: '°F',
                     },
                     oven_door: {
@@ -273,6 +285,9 @@ export default class Device extends AABBDevice {
         const setTemperature = current.readUInt16BE(SET_TEMPERATURE_OFFSET)
         // Zero while no cook is programmed and for modes without a setpoint (Broil, Warm)
         this.publishProperty('oven_set_temperature', setTemperature === 0 ? undefined : setTemperature)
+
+        const temperature = current[CURRENT_TEMPERATURE_OFFSET]
+        this.publishProperty('oven_temperature', temperature === 0 ? undefined : temperature)
 
         const doorOpen = (current[DOOR_FLAGS_OFFSET] & DOOR_OPEN_MASK) !== 0
         this.publishProperty('cooktop_on', current[COOKTOP_ON_OFFSET] ? 'ON' : 'OFF')
