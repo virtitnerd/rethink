@@ -28,6 +28,10 @@ const TIMER_START = buf(
 const TIMER_TICK = buf(
     'AAEC40EC03010000000100000002000000030000000000000000000000000000001E01160000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020000000300000000000000000000000000003B1D011600000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002FBB',
 )
+// Preheating to 350 on 2026-12-05; the LG app showed 125 at this moment.
+const PREHEATING_125 = buf(
+    'AAEC40EC030100000001000000020000000301010000000000015E0078000020000000120000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020000000301010000000000015E007D000020000000120000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000A4BB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -171,6 +175,7 @@ describe(MODEL_ID, () => {
             oven_set_temperature: 'None',
             oven_door: 'ON',
             cooktop_on: 'OFF',
+            oven_temperature: 'None',
             ...SETTINGS,
             timer: '00:00:00',
         })
@@ -183,6 +188,7 @@ describe(MODEL_ID, () => {
             oven_set_temperature: 'None',
             oven_door: 'ON',
             cooktop_on: 'OFF',
+            oven_temperature: 'None',
             ...SETTINGS,
             timer: '00:00:00',
         })
@@ -201,6 +207,7 @@ describe(MODEL_ID, () => {
             oven_status: 'Preheating',
             oven_mode: 'Bake',
             oven_set_temperature: 350,
+            oven_temperature: 100,
             oven_door: 'OFF',
             cooktop_on: 'OFF',
             ...SETTINGS,
@@ -235,6 +242,7 @@ describe(MODEL_ID, () => {
             oven_set_temperature: 'None',
             oven_door: 'ON',
             cooktop_on: 'OFF',
+            oven_temperature: 'None',
             ...SETTINGS,
             timer: '00:00:00',
         })
@@ -260,6 +268,11 @@ describe(MODEL_ID, () => {
     test('a timer over an hour reads hours, minutes and seconds', () => {
         assert.equal(decode(TIMER_START).timer, '01:30:00')
         assert.equal(decode(TIMER_TICK).timer, '01:29:59')
+    })
+
+    test('the current temperature is read while preheating', () => {
+        assert.equal(decode(PREHEATING_125).oven_temperature, 125)
+        assert.equal(decode(DOOR_CLOSED_IDLE).oven_temperature, 'None')
     })
 
     test('the cooktop flag follows any burner being on', () => {
