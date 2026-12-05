@@ -38,6 +38,8 @@ const DOOR_FLAGS_OFFSET = 11
 const DOOR_OPEN_MASK = 0x08
 // Set while the panel's Remote Start button is on, which the oven needs before it accepts a remote cook.
 const REMOTE_START_MASK = 0x10
+// Set while the panel is locked (hold CLEAR/OFF for 3 seconds).
+const CONTROL_LOCK_MASK = 0x01
 // Set while any burner is on; the record says nothing about which burner or its level.
 const COOKTOP_ON_OFFSET = 60
 const STATE_OFFSET = 14
@@ -161,6 +163,15 @@ export default class Device extends AABBDevice {
                         name: 'Oven Door',
                         payload_on: 'ON',
                         payload_off: 'OFF',
+                    },
+                    control_lock: {
+                        platform: 'binary_sensor',
+                        icon: 'mdi:lock',
+                        unique_id: '$deviceid-control_lock',
+                        state_topic: '$this/control_lock',
+                        payload_on: 'ON',
+                        payload_off: 'OFF',
+                        name: 'Control Lock',
                     },
                     remote_start: {
                         platform: 'binary_sensor',
@@ -312,6 +323,7 @@ export default class Device extends AABBDevice {
         this.publishProperty('oven_temperature', temperature === 0 ? undefined : temperature)
 
         const doorOpen = (current[DOOR_FLAGS_OFFSET] & DOOR_OPEN_MASK) !== 0
+        this.publishProperty('control_lock', (current[DOOR_FLAGS_OFFSET] & CONTROL_LOCK_MASK) !== 0 ? 'ON' : 'OFF')
         this.publishProperty('remote_start', (current[DOOR_FLAGS_OFFSET] & REMOTE_START_MASK) !== 0 ? 'ON' : 'OFF')
         this.publishProperty('cooktop_on', current[COOKTOP_ON_OFFSET] ? 'ON' : 'OFF')
         this.publishProperty('oven_door', doorOpen ? 'ON' : 'OFF')
