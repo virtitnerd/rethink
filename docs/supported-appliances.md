@@ -116,7 +116,7 @@ the second one is the model it is sold as.
 | WLREL6323S  | LREL6323S, Electric Range               | 🫤 preliminary read-only oven and cooktop support                          |
 | WLSI_633\_  | LSIS6338FE, Slide-In Induction Range    | 👍 mostly working, read-only                                               |
 | WFV474PGV   | (model name unknown), Double Oven/Range | 🫤 preliminary status, timer, cancel, and constrained remote-start support |
-| WLREN6321   | (model name unknown), Wall Oven         | 🫤 preliminary read-only status, mode, setpoint, door and timer            |
+| WLREN6321   | (model name unknown), Electric Range    | 🫤 preliminary oven status, timer and settings; no cooktop yet             |
 
 ## Microwave ovens
 
