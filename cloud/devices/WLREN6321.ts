@@ -41,8 +41,8 @@ const COOKTOP_ON_OFFSET = 60
 const STATE_OFFSET = 14
 const MODE_OFFSET = 15
 const SET_TEMPERATURE_OFFSET = 21
-// Degrees F, climbing in steps of 5 while preheating; 0 when the oven is idle.
-const CURRENT_TEMPERATURE_OFFSET = 24
+// Degrees F as a 16-bit value, climbing in steps of 5 while preheating; 0 when the oven is idle.
+const CURRENT_TEMPERATURE_OFFSET = 23
 // Seconds, minutes, hours: the same order as the other ovens' timer.
 const TIMER_SECONDS_OFFSET = 28
 const TIMER_MINUTES_OFFSET = 29
@@ -286,7 +286,7 @@ export default class Device extends AABBDevice {
         // Zero while no cook is programmed and for modes without a setpoint (Broil, Warm)
         this.publishProperty('oven_set_temperature', setTemperature === 0 ? undefined : setTemperature)
 
-        const temperature = current[CURRENT_TEMPERATURE_OFFSET]
+        const temperature = current.readUInt16BE(CURRENT_TEMPERATURE_OFFSET)
         this.publishProperty('oven_temperature', temperature === 0 ? undefined : temperature)
 
         const doorOpen = (current[DOOR_FLAGS_OFFSET] & DOOR_OPEN_MASK) !== 0
