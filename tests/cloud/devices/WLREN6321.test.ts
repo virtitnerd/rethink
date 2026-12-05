@@ -17,6 +17,9 @@ const STATUS_QUERY_REPLY = buf(
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
+    cooktop_beeper_volume: 'High',
+    twelve_hour_clock: 'ON',
+    auto_time_sync: 'ON',
     preheat_alarm_light: 'ON',
     temperature_unit: '°F',
     auto_conversion: 'ON',
@@ -129,6 +132,7 @@ describe(MODEL_ID, () => {
         assert.deepEqual(writable, [
             'clock_sync',
             'beeper_volume',
+            'cooktop_beeper_volume',
             'preheat_alarm_light',
             'temperature_unit',
             'auto_conversion',
@@ -235,10 +239,35 @@ describe(MODEL_ID, () => {
         }
     })
 
+    test('the clock flags are read from byte 0', () => {
+        const flags = (frame: Buffer) => {
+            const p = decode(frame)
+            return [p.twelve_hour_clock, p.auto_time_sync]
+        }
+        assert.deepEqual(flags(CLOCK_FLAGS_12H_AUTO), ['ON', 'ON'])
+        assert.deepEqual(flags(CLOCK_FLAGS_24H_AUTO), ['OFF', 'ON'])
+        assert.deepEqual(flags(CLOCK_FLAGS_12H_MANUAL), ['ON', 'OFF'])
+    })
+
     test('writing a setting sends the frame the LG app sends', () => {
         const writes: [string, string, string][] = [
             ['beeper_volume', 'Low', 'AA25F043210E8080808080808080018080FF8080800000808080808000000000000080E4BB'],
             ['beeper_volume', 'Mute', 'AA25F043210E8080808080808080008080FF8080800000808080808000000000000080E5BB'],
+            [
+                'cooktop_beeper_volume',
+                'Low',
+                'AA25F043210E8080808080808080808080FF0180800000808080808000000000000080E4BB',
+            ],
+            [
+                'cooktop_beeper_volume',
+                'Mute',
+                'AA25F043210E8080808080808080808080FF0080800000808080808000000000000080E5BB',
+            ],
+            [
+                'cooktop_beeper_volume',
+                'High',
+                'AA25F043210E8080808080808080808080FF0280800000808080808000000000000080E7BB',
+            ],
             [
                 'preheat_alarm_light',
                 'OFF',

@@ -11,7 +11,7 @@ import { Enum } from '@/util/enum'
 // It sends 0x40 0xEC status frames: a previous and a current 115-byte record, the current one last.
 // Every offset below was read off captures of the physical panel (door, timer and each of the six
 // cook modes). The record is much larger than the ranges' 62 bytes and its layout differs from them,
-// so the sibling handlers' offsets do not apply. Only the oven part is decoded so far, not the cooktop.
+// so the sibling handlers' offsets do not apply. Only the oven part is decoded so far, not the cooktop burners.
 // Cooking stays read-only (remote start is interlocked); the Preference settings are read back from the
 // record and written like the LG app does.
 
@@ -32,6 +32,7 @@ const TEMPERATURE_UNIT_OFFSET = 2
 const TEMPERATURE_ADJUSTMENT_OFFSET = 3 // signed degrees F
 const PREHEAT_ALARM_LIGHT_OFFSET = 5
 const BEEPER_VOLUME_OFFSET = 6
+const COOKTOP_BEEPER_VOLUME_OFFSET = 9 // the cooktop on-alert volume
 
 const DOOR_FLAGS_OFFSET = 11
 const DOOR_OPEN_MASK = 0x08
@@ -71,6 +72,7 @@ const TEMPERATURE_ADJUSTMENT_UNIT_INDEX = 4 // 0 = degrees F; the record always 
 const TEMPERATURE_ADJUSTMENT_INDEX = 5
 const PREHEAT_ALARM_LIGHT_INDEX = 7
 const BEEPER_VOLUME_INDEX = 8
+const COOKTOP_BEEPER_VOLUME_INDEX = 12
 const TEMPERATURE_UNIT_INDEX = 9
 
 // The clock rides in the same frame, after the 14 rows: no-change marker, PM flag, year (2 bytes),
@@ -165,6 +167,35 @@ export default class Device extends AABBDevice {
                         options: BEEPER_VOLUMES.options,
                         name: 'Beeper Volume',
                     },
+                    cooktop_beeper_volume: {
+                        platform: 'select',
+                        icon: 'mdi:volume-high',
+                        unique_id: '$deviceid-cooktop_beeper_volume',
+                        state_topic: '$this/cooktop_beeper_volume',
+                        command_topic: '$this/cooktop_beeper_volume/set',
+                        options: BEEPER_VOLUMES.options,
+                        name: 'Cooktop Beeper Volume',
+                    },
+                    twelve_hour_clock: {
+                        platform: 'binary_sensor',
+                        icon: 'mdi:clock-time-three-outline',
+                        entity_category: 'diagnostic',
+                        unique_id: '$deviceid-twelve_hour_clock',
+                        state_topic: '$this/twelve_hour_clock',
+                        payload_on: 'ON',
+                        payload_off: 'OFF',
+                        name: '12-Hour Clock',
+                    },
+                    auto_time_sync: {
+                        platform: 'binary_sensor',
+                        icon: 'mdi:clock-check',
+                        entity_category: 'diagnostic',
+                        unique_id: '$deviceid-auto_time_sync',
+                        state_topic: '$this/auto_time_sync',
+                        payload_on: 'ON',
+                        payload_off: 'OFF',
+                        name: 'Auto Time Sync',
+                    },
                     preheat_alarm_light: {
                         platform: 'switch',
                         icon: 'mdi:lightbulb-on-outline',
@@ -236,6 +267,15 @@ export default class Device extends AABBDevice {
         this.publishProperty('oven_door', doorOpen ? 'ON' : 'OFF')
 
         this.publishProperty('beeper_volume', BEEPER_VOLUMES.map(current[BEEPER_VOLUME_OFFSET]))
+        this.publishProperty('cooktop_beeper_volume', BEEPER_VOLUMES.map(current[COOKTOP_BEEPER_VOLUME_OFFSET]))
+        this.publishProperty(
+            'twelve_hour_clock',
+            (current[CLOCK_FLAGS_OFFSET] & CLOCK_12_HOUR_MASK) !== 0 ? 'ON' : 'OFF',
+        )
+        this.publishProperty(
+            'auto_time_sync',
+            (current[CLOCK_FLAGS_OFFSET] & CLOCK_AUTO_SYNC_MASK) !== 0 ? 'ON' : 'OFF',
+        )
         this.publishProperty('preheat_alarm_light', current[PREHEAT_ALARM_LIGHT_OFFSET] ? 'ON' : 'OFF')
         this.publishProperty('temperature_unit', TEMPERATURE_UNITS.map(current[TEMPERATURE_UNIT_OFFSET]))
         this.publishProperty('auto_conversion', current[AUTO_CONVERSION_OFFSET] ? 'ON' : 'OFF')
@@ -251,10 +291,10 @@ export default class Device extends AABBDevice {
 
     setProperty(prop: string, mqttValue: string) {
         const payload = Device.preferencePayload()
-        if (prop === 'beeper_volume') {
+        if (prop === 'beeper_volume' || prop === 'cooktop_beeper_volume') {
             const volume = BEEPER_VOLUMES.unmap(mqttValue)
             if (volume === undefined) return
-            payload[BEEPER_VOLUME_INDEX] = volume
+            payload[prop === 'beeper_volume' ? BEEPER_VOLUME_INDEX : COOKTOP_BEEPER_VOLUME_INDEX] = volume
         } else if (prop === 'temperature_unit') {
             const unit = TEMPERATURE_UNITS.unmap(mqttValue)
             if (unit === undefined) return
