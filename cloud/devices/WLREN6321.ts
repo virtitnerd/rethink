@@ -117,9 +117,16 @@ const CLOCK_TAIL_AUTO_SYNC = 7
 // The oven only accepts it while Remote Start is armed on the panel and refuses it otherwise.
 const REMOTE_START_PREFIX = Buffer.from([0xf0, 0x43, 0x20, 0x0b])
 // The start frame carries the same code the panel reports for the mode; only these two have been captured.
-const REMOTE_MODES = Enum.of({ Bake: 0x01, 'Convection Bake': 0x03, 'Convection Roast': 0x04, 'Broil High': 0x07 })
+const REMOTE_MODES = Enum.of({
+    Bake: 0x01,
+    'Convection Bake': 0x03,
+    'Convection Roast': 0x04,
+    'Broil High': 0x07,
+    'Broil Low': 0x07,
+})
 // Broil has no setpoint: the start frame carries the level in the byte after the operation instead.
-const BROIL_HIGH_START_LEVEL = 0x03
+// Broil High was captured; Broil Low assumes the start level matches the status byte (1), as High does.
+const BROIL_START_LEVELS: Record<string, number> = { 'Broil High': 0x03, 'Broil Low': 0x01 }
 const CANCEL_COOK = Buffer.from([0xf0, 0x44, 0x00])
 const MIN_REMOTE_TEMPERATURE = 170
 const MAX_REMOTE_TEMPERATURE = 550
@@ -545,11 +552,12 @@ export default class Device extends AABBDevice {
 
     sendRemoteCook() {
         const minutes = this.remoteCookMinutes
-        const broil = this.remoteMode === 'Broil High'
+        const broilLevel = BROIL_START_LEVELS[this.remoteMode]
+        const broil = broilLevel !== undefined
         const temperature = broil ? 0 : this.remoteTemperature
         const frame = [
             REMOTE_MODES.unmap(this.remoteMode)!,
-            broil ? BROIL_HIGH_START_LEVEL : 0,
+            broil ? broilLevel : 0,
             0,
             0,
             0,
