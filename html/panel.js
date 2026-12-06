@@ -149,10 +149,11 @@ class DeviceEntry {
             this.refreshUI()
 
             try {
-                await fetchWrapper(`bridge/${this.id}/enable`, { deviceType }, { method: 'POST' })
+                const response = await fetchWrapper(`bridge/${this.id}/enable`, { deviceType }, { method: 'POST' })
                 // Registered, but the cloud connection is only just being made - rethink says so
                 // with a {devices} broadcast of its own once it is up.
-                this.remoteState.bridgeState = 'offline'
+                // fetchWrapper reports a failure with a toast and still returns, so only a success means it is on
+                if (response?.ok) this.remoteState.bridgeState = 'offline'
             } finally {
                 this.bridgeBusy = false
                 this.refreshUI()
@@ -164,8 +165,8 @@ class DeviceEntry {
             this.refreshUI()
 
             try {
-                await fetchWrapper(`bridge/${this.id}/disable`, {}, { method: 'POST' })
-                this.remoteState.bridgeState = 'disabled'
+                const response = await fetchWrapper(`bridge/${this.id}/disable`, {}, { method: 'POST' })
+                if (response?.ok) this.remoteState.bridgeState = 'disabled'
             } finally {
                 this.bridgeBusy = false
                 this.refreshUI()
