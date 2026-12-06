@@ -185,6 +185,8 @@ describe(MODEL_ID, () => {
             .filter(([, c]) => c.command_topic !== undefined)
             .map(([name]) => name)
         assert.deepEqual(writable, [
+            'timer',
+            'timer_stop',
             'clock_sync',
             'beeper_volume',
             'cooktop_beeper_volume',
@@ -412,6 +414,28 @@ describe(MODEL_ID, () => {
             dev.setProperty(prop, value)
             assert.equal(hex(thinq.outbox[0]), expected, prop + ' ' + value)
         }
+    })
+
+    test('the timer is set and stopped with the frames the LG app sends', () => {
+        const { thinq, dev } = makeDevice()
+        const sent = () => thinq.outbox.map((b) => hex(b))
+        thinq.resetRecorder()
+        dev.setProperty('timer', '01:02:03')
+        dev.setProperty('timer', '00:01:00')
+        dev.setProperty('timer_stop', 'PRESS')
+        assert.deepEqual(sent(), [
+            'AA10F04323060302018080800000C9BB',
+            'AA10F04323060001008080800000C2BB',
+            'AA10F04323060000008080800000C3BB',
+        ])
+        const { ha } = makeDevice()
+        const components = ha.devices[DEVICE_ID].config!.components as Record<string, Record<string, unknown>>
+        const pattern = new RegExp(String(components.timer.pattern))
+        assert.ok(pattern.test('01:02:03') && !pattern.test('1:02:03'))
+        thinq.resetRecorder()
+        for (const bad of ['1:02:03', '00:60:00', '12:00:00', 'soon']) dev.setProperty('timer', bad)
+        dev.setProperty('timer_stop', 'RELEASE')
+        assert.deepEqual(sent(), [])
     })
 
     test('a setting value the oven does not offer sends nothing', () => {
