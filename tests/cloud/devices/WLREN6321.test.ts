@@ -67,6 +67,10 @@ const DOOR_OPEN = buf(
 const DOOR_SHUT = buf(
     'AAEC40EC030100000001000000020008000300000000000000000000000000040000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020008000300000000000000000000000000000000001E000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000073BB',
 )
+// Status right after the LG app started a 350 F Bake with a 15 minute cook time (Remote Start armed).
+const REMOTE_BAKE_STARTED = buf(
+    'AAEC40EC030100000001000000020018000300000000000000000000000000000000001F000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003010000000100000002001000030181000F000F00015E0064000020000000130000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000E6BB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -185,6 +189,10 @@ describe(MODEL_ID, () => {
             .filter(([, c]) => c.command_topic !== undefined)
             .map(([name]) => name)
         assert.deepEqual(writable, [
+            'remote_temperature',
+            'remote_cook_time',
+            'remote_start_bake',
+            'cancel_cook',
             'timer',
             'timer_stop',
             'clock_sync',
@@ -216,6 +224,8 @@ describe(MODEL_ID, () => {
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
+            remote_temperature: 350,
+            remote_cook_time: 30,
             cook_time_remaining: '00:00:00',
             oven_temperature: 'None',
             ...SETTINGS,
@@ -232,6 +242,8 @@ describe(MODEL_ID, () => {
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
+            remote_temperature: 350,
+            remote_cook_time: 30,
             cook_time_remaining: '00:00:00',
             oven_temperature: 'None',
             ...SETTINGS,
@@ -262,6 +274,8 @@ describe(MODEL_ID, () => {
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
+            remote_temperature: 350,
+            remote_cook_time: 30,
             cook_time_remaining: '00:00:00',
             ...SETTINGS,
             timer: '00:00:00',
@@ -297,6 +311,8 @@ describe(MODEL_ID, () => {
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
+            remote_temperature: 350,
+            remote_cook_time: 30,
             cook_time_remaining: '00:00:00',
             oven_temperature: 'None',
             ...SETTINGS,
@@ -436,6 +452,37 @@ describe(MODEL_ID, () => {
         for (const bad of ['1:02:03', '00:60:00', '12:00:00', 'soon']) dev.setProperty('timer', bad)
         dev.setProperty('timer_stop', 'RELEASE')
         assert.deepEqual(sent(), [])
+    })
+
+    test('a remote Bake and its cancel are the frames the LG app sends', () => {
+        const { thinq, dev } = makeDevice()
+        thinq.resetRecorder()
+        dev.setProperty('remote_temperature', '350')
+        dev.setProperty('remote_cook_time', '15')
+        dev.setProperty('remote_start_bake', 'PRESS')
+        dev.setProperty('cancel_cook', 'PRESS')
+        assert.deepEqual(
+            thinq.outbox.map((b) => hex(b)),
+            ['AA17F043200B0100000000015E000F000000000000DBBB', 'AA07F04400B0BB'],
+        )
+        thinq.resetRecorder()
+        for (const [prop, bad] of [
+            ['remote_temperature', '100'],
+            ['remote_temperature', '351'],
+            ['remote_temperature', '600'],
+            ['remote_cook_time', '0'],
+            ['remote_cook_time', '720'],
+            ['remote_cook_time', 'soon'],
+        ])
+            dev.setProperty(prop, bad)
+        dev.setProperty('remote_start_bake', 'RELEASE')
+        assert.deepEqual(thinq.outbox, [])
+    })
+
+    test('a Bake started from the app reads back as Bake', () => {
+        assert.equal(decode(REMOTE_BAKE_STARTED).oven_mode, 'Bake')
+        assert.equal(decode(REMOTE_BAKE_STARTED).oven_status, 'Preheating')
+        assert.equal(decode(REMOTE_BAKE_STARTED).cook_time_remaining, '00:15:00')
     })
 
     test('a setting value the oven does not offer sends nothing', () => {
