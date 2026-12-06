@@ -83,6 +83,10 @@ const REMOTE_CONVECTION_ROAST_STARTED = buf(
 const REMOTE_BROIL_HIGH_STARTED = buf(
     'AAEC40EC03010000000100000002001000030287000F000F0000000064000000000000130300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020010000302873B0E000F000000006400000000000013030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000027BB',
 )
+// Status after the LG app started Air Fry at 400 F.
+const REMOTE_AIR_FRY_STARTED = buf(
+    'AAEC40EC03010000000100000002001000030290380E000F000190007300002000000013000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003010000000100000002001000030290000F000F0001900073000020000000130000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000AEBB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -493,7 +497,7 @@ describe(MODEL_ID, () => {
         dev.setProperty('remote_start_cook', 'PRESS')
         dev.setProperty('remote_mode', 'Broil High')
         dev.setProperty('remote_start_cook', 'PRESS')
-        dev.setProperty('remote_mode', 'Air Fry')
+        dev.setProperty('remote_mode', 'Warm')
         dev.setProperty('remote_start_cook', 'PRESS')
         assert.deepEqual(
             thinq.outbox.map((b) => hex(b)),
@@ -541,6 +545,21 @@ describe(MODEL_ID, () => {
         dev.setProperty('remote_start_cook', 'PRESS')
         // The 30 minute default cook time is 0x1E; the level byte follows the operation.
         assert.equal(hex(thinq.outbox[0]).slice(4, 30), 'F043200B07010000000000001E')
+    })
+
+    test('Air Fry starts with the 400 F frame the LG app sent and reads back', () => {
+        const { thinq, dev } = makeDevice()
+        thinq.resetRecorder()
+        dev.setProperty('remote_mode', 'Air Fry')
+        dev.setProperty('remote_temperature', '400')
+        dev.setProperty('remote_cook_time', '15')
+        dev.setProperty('remote_start_cook', 'PRESS')
+        assert.deepEqual(
+            thinq.outbox.map((b) => hex(b)),
+            ['AA17F043200B10000000000190000F0000000000009ABB'],
+        )
+        const p = decode(REMOTE_AIR_FRY_STARTED)
+        assert.deepEqual([p.oven_mode, p.oven_status, p.oven_set_temperature], ['Air Fry', 'Cooking', 400])
     })
 
     test('a Broil started from the app reads back with its level', () => {
