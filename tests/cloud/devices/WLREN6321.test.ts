@@ -87,6 +87,10 @@ const REMOTE_BROIL_HIGH_STARTED = buf(
 const REMOTE_AIR_FRY_STARTED = buf(
     'AAEC40EC03010000000100000002001000030290380E000F000190007300002000000013000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003010000000100000002001000030290000F000F0001900073000020000000130000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000AEBB',
 )
+// Status after the LG app started Warm.
+const REMOTE_WARM_STARTED = buf(
+    'AAEC40EC030100000001000000020018000300000000000000000000000000000000001F00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000301000000010000000200100003028800000000000000008C00000000000013000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000013BB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -497,7 +501,7 @@ describe(MODEL_ID, () => {
         dev.setProperty('remote_start_cook', 'PRESS')
         dev.setProperty('remote_mode', 'Broil High')
         dev.setProperty('remote_start_cook', 'PRESS')
-        dev.setProperty('remote_mode', 'Warm')
+        dev.setProperty('remote_mode', 'Pizza')
         dev.setProperty('remote_start_cook', 'PRESS')
         assert.deepEqual(
             thinq.outbox.map((b) => hex(b)),
@@ -560,6 +564,19 @@ describe(MODEL_ID, () => {
         )
         const p = decode(REMOTE_AIR_FRY_STARTED)
         assert.deepEqual([p.oven_mode, p.oven_status, p.oven_set_temperature], ['Air Fry', 'Cooking', 400])
+    })
+
+    test('Warm starts with zero setpoint and time, as the LG app sent it', () => {
+        const { thinq, dev } = makeDevice()
+        thinq.resetRecorder()
+        dev.setProperty('remote_mode', 'Warm')
+        dev.setProperty('remote_start_cook', 'PRESS')
+        assert.deepEqual(
+            thinq.outbox.map((b) => hex(b)),
+            ['AA17F043200B08000000000000000000000000000072BB'],
+        )
+        const p = decode(REMOTE_WARM_STARTED)
+        assert.deepEqual([p.oven_mode, p.oven_status, p.oven_set_temperature], ['Warm', 'Cooking', 'None'])
     })
 
     test('a Broil started from the app reads back with its level', () => {
