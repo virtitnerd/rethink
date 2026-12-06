@@ -108,6 +108,12 @@ const CLOCK_TAIL_DAY = 5
 const CLOCK_TAIL_SECOND = 6
 const CLOCK_TAIL_AUTO_SYNC = 7
 // HA fills in its own local time, so the oven gets the right zone whatever the server is set to.
+// The app sends seconds, minutes, hours ahead of three no-change bytes; all zero cancels the timer.
+const TIMER_COMMAND_PREFIX = Buffer.from([0xf0, 0x43, 0x23, 0x06])
+const TIMER_COMMAND_TAIL = Buffer.from([0x80, 0x80, 0x80, 0x00, 0x00])
+const TIMER_PATTERN = /^(\d{2}):([0-5]\d):([0-5]\d)$/
+// The app's own picker limit is not known, so stay under twelve hours.
+const MAX_TIMER_HOURS = 11
 const CLOCK_PATTERN = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2})$/
 
 const BEEPER_VOLUMES = Enum.of({ High: 0x02, Low: 0x01, Mute: 0x00 })
@@ -207,11 +213,21 @@ export default class Device extends AABBDevice {
                         name: 'Cook Time Remaining',
                     },
                     timer: {
-                        platform: 'sensor',
+                        platform: 'text',
                         icon: 'mdi:timer',
                         unique_id: '$deviceid-timer',
                         state_topic: '$this/timer',
+                        command_topic: '$this/timer/set',
+                        pattern: '^\\d{2}:[0-5]\\d:[0-5]\\d$',
                         name: 'Timer',
+                    },
+                    timer_stop: {
+                        platform: 'button',
+                        icon: 'mdi:timer-off-outline',
+                        unique_id: '$deviceid-timer_stop',
+                        command_topic: '$this/timer_stop/set',
+                        payload_press: 'PRESS',
+                        name: 'Stop Timer',
                     },
                     clock_sync: {
                         platform: 'button',
@@ -388,11 +404,24 @@ export default class Device extends AABBDevice {
         } else if (prop === 'clock_sync') {
             this.syncClock(mqttValue)
             return
+        } else if (prop === 'timer') {
+            const match = TIMER_PATTERN.exec(mqttValue)
+            if (!match) return
+            const [hours, minutes, seconds] = match.slice(1).map(Number)
+            if (hours <= MAX_TIMER_HOURS) this.sendTimer(hours, minutes, seconds)
+            return
+        } else if (prop === 'timer_stop') {
+            if (mqttValue === 'PRESS') this.sendTimer(0, 0, 0)
+            return
         } else {
             this.log('unknown property', prop)
             return
         }
         this.send(Buffer.concat([PREFERENCE_PREFIX, payload]))
+    }
+
+    sendTimer(hours: number, minutes: number, seconds: number) {
+        this.send(Buffer.concat([TIMER_COMMAND_PREFIX, Buffer.from([seconds, minutes, hours]), TIMER_COMMAND_TAIL]))
     }
 
     syncClock(localTime: string) {
