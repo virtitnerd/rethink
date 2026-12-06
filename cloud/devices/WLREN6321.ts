@@ -114,7 +114,7 @@ const CLOCK_TAIL_AUTO_SYNC = 7
 // The oven only accepts it while Remote Start is armed on the panel and refuses it otherwise.
 const REMOTE_START_PREFIX = Buffer.from([0xf0, 0x43, 0x20, 0x0b])
 // The start frame carries the same code the panel reports for the mode; only these two have been captured.
-const REMOTE_MODES = Enum.of({ Bake: 0x01, 'Convection Bake': 0x03 })
+const REMOTE_MODES = Enum.of({ Bake: 0x01, 'Convection Bake': 0x03, 'Convection Roast': 0x04 })
 const CANCEL_COOK = Buffer.from([0xf0, 0x44, 0x00])
 const MIN_REMOTE_TEMPERATURE = 170
 const MAX_REMOTE_TEMPERATURE = 550

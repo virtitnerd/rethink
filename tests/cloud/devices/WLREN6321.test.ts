@@ -75,6 +75,10 @@ const REMOTE_BAKE_STARTED = buf(
 const REMOTE_CONVECTION_BAKE_STARTED = buf(
     'AAEC40EC03010000000100000002001000030183000F000F0001450064000020000000130000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020010000301833B0E000F00014500640000200000001300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007BBB',
 )
+// Status after the LG app started a Convection Roast at 350 F.
+const REMOTE_CONVECTION_ROAST_STARTED = buf(
+    'AAEC40EC03010000000100000002001000030184000F000F0001450064000020000000130000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020010000301843B0E000F000145006400002000000013000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000065BB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -477,11 +481,17 @@ describe(MODEL_ID, () => {
         thinq.resetRecorder()
         dev.setProperty('remote_mode', 'Convection Bake')
         dev.setProperty('remote_start_cook', 'PRESS')
+        dev.setProperty('remote_mode', 'Convection Roast')
+        dev.setProperty('remote_start_cook', 'PRESS')
         dev.setProperty('remote_mode', 'Air Fry')
         dev.setProperty('remote_start_cook', 'PRESS')
         assert.deepEqual(
             thinq.outbox.map((b) => hex(b)),
-            ['AA17F043200B0300000000015E000F000000000000C5BB', 'AA17F043200B0300000000015E000F000000000000C5BB'],
+            [
+                'AA17F043200B0300000000015E000F000000000000C5BB',
+                'AA17F043200B0400000000015E000F000000000000C4BB',
+                'AA17F043200B0400000000015E000F000000000000C4BB',
+            ],
         )
         thinq.resetRecorder()
         for (const [prop, bad] of [
@@ -506,6 +516,11 @@ describe(MODEL_ID, () => {
     test('a Convection Bake started from the app reads back with the converted setpoint', () => {
         const p = decode(REMOTE_CONVECTION_BAKE_STARTED)
         assert.deepEqual([p.oven_mode, p.oven_set_temperature], ['Convection Bake', 325])
+    })
+
+    test('a Convection Roast started from the app reads back by mode', () => {
+        const p = decode(REMOTE_CONVECTION_ROAST_STARTED)
+        assert.deepEqual([p.oven_mode, p.oven_set_temperature], ['Convection Roast', 325])
     })
 
     test('a setting value the oven does not offer sends nothing', () => {
