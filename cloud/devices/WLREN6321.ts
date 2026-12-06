@@ -125,7 +125,9 @@ const REMOTE_MODES = Enum.of({
     'Broil Low': 0x07,
     'Air Fry': 0x10,
     Warm: 0x08,
+    EasyClean: 0x0d,
 })
+// EasyClean carries a 1 in the fourth byte after the operation and no setpoint or time: the oven picks ten minutes.
 // Warm was started from the app with a setpoint and cook time of zero, so those staged values are not sent.
 // Broil has no setpoint: the start frame carries the level in the byte after the operation instead.
 // The level the start frame carries is the same value the status byte reports.
@@ -554,17 +556,18 @@ export default class Device extends AABBDevice {
     }
 
     sendRemoteCook() {
-        const warm = this.remoteMode === 'Warm'
-        const minutes = warm ? 0 : this.remoteCookMinutes
+        const noSetpoint = this.remoteMode === 'Warm' || this.remoteMode === 'EasyClean'
+        const easyClean = this.remoteMode === 'EasyClean'
+        const minutes = noSetpoint ? 0 : this.remoteCookMinutes
         const broilLevel = BROIL_START_LEVELS[this.remoteMode]
         const broil = broilLevel !== undefined
-        const temperature = broil || warm ? 0 : this.remoteTemperature
+        const temperature = broil || noSetpoint ? 0 : this.remoteTemperature
         const frame = [
             REMOTE_MODES.unmap(this.remoteMode)!,
             broil ? broilLevel : 0,
             0,
             0,
-            0,
+            easyClean ? 1 : 0,
             temperature >> 8,
             temperature & 0xff,
         ]
