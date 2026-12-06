@@ -79,6 +79,10 @@ const REMOTE_CONVECTION_BAKE_STARTED = buf(
 const REMOTE_CONVECTION_ROAST_STARTED = buf(
     'AAEC40EC03010000000100000002001000030184000F000F0001450064000020000000130000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020010000301843B0E000F000145006400002000000013000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000065BB',
 )
+// Status after the LG app started Broil on High.
+const REMOTE_BROIL_HIGH_STARTED = buf(
+    'AAEC40EC03010000000100000002001000030287000F000F0000000064000000000000130300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020010000302873B0E000F000000006400000000000013030000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000027BB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -233,6 +237,7 @@ describe(MODEL_ID, () => {
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
+            broil_level: 'None',
             remote_mode: 'Bake',
             remote_temperature: 350,
             remote_cook_time: 30,
@@ -252,6 +257,7 @@ describe(MODEL_ID, () => {
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
+            broil_level: 'None',
             remote_mode: 'Bake',
             remote_temperature: 350,
             remote_cook_time: 30,
@@ -285,6 +291,7 @@ describe(MODEL_ID, () => {
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
+            broil_level: 'None',
             remote_mode: 'Bake',
             remote_temperature: 350,
             remote_cook_time: 30,
@@ -323,6 +330,7 @@ describe(MODEL_ID, () => {
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
+            broil_level: 'None',
             remote_mode: 'Bake',
             remote_temperature: 350,
             remote_cook_time: 30,
@@ -483,6 +491,8 @@ describe(MODEL_ID, () => {
         dev.setProperty('remote_start_cook', 'PRESS')
         dev.setProperty('remote_mode', 'Convection Roast')
         dev.setProperty('remote_start_cook', 'PRESS')
+        dev.setProperty('remote_mode', 'Broil High')
+        dev.setProperty('remote_start_cook', 'PRESS')
         dev.setProperty('remote_mode', 'Air Fry')
         dev.setProperty('remote_start_cook', 'PRESS')
         assert.deepEqual(
@@ -490,7 +500,8 @@ describe(MODEL_ID, () => {
             [
                 'AA17F043200B0300000000015E000F000000000000C5BB',
                 'AA17F043200B0400000000015E000F000000000000C4BB',
-                'AA17F043200B0400000000015E000F000000000000C4BB',
+                'AA17F043200B07030000000000000F0000000000006DBB',
+                'AA17F043200B07030000000000000F0000000000006DBB',
             ],
         )
         thinq.resetRecorder()
@@ -521,6 +532,12 @@ describe(MODEL_ID, () => {
     test('a Convection Roast started from the app reads back by mode', () => {
         const p = decode(REMOTE_CONVECTION_ROAST_STARTED)
         assert.deepEqual([p.oven_mode, p.oven_set_temperature], ['Convection Roast', 325])
+    })
+
+    test('a Broil started from the app reads back with its level', () => {
+        const p = decode(REMOTE_BROIL_HIGH_STARTED)
+        assert.deepEqual([p.oven_mode, p.oven_status, p.broil_level], ['Broil', 'Cooking', 'High'])
+        assert.equal(decode(BROIL_LOW_COOKING).broil_level, 'Low')
     })
 
     test('a setting value the oven does not offer sends nothing', () => {

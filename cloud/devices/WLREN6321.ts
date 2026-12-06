@@ -50,6 +50,7 @@ const MODE_OFFSET = 15
 // A cook started from the app reports its operation with this bit set, as the sibling ovens do.
 const REMOTE_COOK_FLAG = 0x80
 const SET_TEMPERATURE_OFFSET = 21
+const BROIL_LEVEL_OFFSET = 32
 // Degrees F as a 16-bit value, climbing in steps of 5 while preheating; 0 when the oven is idle.
 const CURRENT_TEMPERATURE_OFFSET = 23
 // Time left in a timed cook: seconds, minutes, hours, counting down once a second; zero when none is set.
@@ -70,6 +71,8 @@ const OVEN_STATES = Enum.of({
     Cooling: 0x04,
     Cleaning: 0x09,
 })
+// Panel-started Broil showed 3 and then 1 in this byte; the app's Broil High start produced 3.
+const BROIL_LEVELS = Enum.of({ High: 0x03, Low: 0x01 })
 const OVEN_MODES = Enum.of({
     None: 0x00,
     Bake: 0x01,
@@ -114,7 +117,9 @@ const CLOCK_TAIL_AUTO_SYNC = 7
 // The oven only accepts it while Remote Start is armed on the panel and refuses it otherwise.
 const REMOTE_START_PREFIX = Buffer.from([0xf0, 0x43, 0x20, 0x0b])
 // The start frame carries the same code the panel reports for the mode; only these two have been captured.
-const REMOTE_MODES = Enum.of({ Bake: 0x01, 'Convection Bake': 0x03, 'Convection Roast': 0x04 })
+const REMOTE_MODES = Enum.of({ Bake: 0x01, 'Convection Bake': 0x03, 'Convection Roast': 0x04, 'Broil High': 0x07 })
+// Broil has no setpoint: the start frame carries the level in the byte after the operation instead.
+const BROIL_HIGH_START_LEVEL = 0x03
 const CANCEL_COOK = Buffer.from([0xf0, 0x44, 0x00])
 const MIN_REMOTE_TEMPERATURE = 170
 const MAX_REMOTE_TEMPERATURE = 550
@@ -184,6 +189,15 @@ export default class Device extends AABBDevice {
                         state_topic: '$this/oven_temperature',
                         name: 'Oven Temperature',
                         unit_of_measurement: '°F',
+                    },
+                    broil_level: {
+                        platform: 'sensor',
+                        device_class: 'enum',
+                        icon: 'mdi:fire',
+                        unique_id: '$deviceid-broil_level',
+                        state_topic: '$this/broil_level',
+                        name: 'Broil Level',
+                        options: BROIL_LEVELS.options,
                     },
                     oven_door: {
                         platform: 'binary_sensor',
@@ -418,6 +432,8 @@ export default class Device extends AABBDevice {
         // Zero while no cook is programmed and for modes without a setpoint (Broil, Warm)
         this.publishProperty('oven_set_temperature', setTemperature === 0 ? undefined : setTemperature)
 
+        this.publishProperty('broil_level', BROIL_LEVELS.map(current[BROIL_LEVEL_OFFSET]))
+
         const temperature = current.readUInt16BE(CURRENT_TEMPERATURE_OFFSET)
         this.publishProperty('oven_temperature', temperature === 0 ? undefined : temperature)
 
@@ -529,14 +545,16 @@ export default class Device extends AABBDevice {
 
     sendRemoteCook() {
         const minutes = this.remoteCookMinutes
+        const broil = this.remoteMode === 'Broil High'
+        const temperature = broil ? 0 : this.remoteTemperature
         const frame = [
             REMOTE_MODES.unmap(this.remoteMode)!,
+            broil ? BROIL_HIGH_START_LEVEL : 0,
             0,
             0,
             0,
-            0,
-            this.remoteTemperature >> 8,
-            this.remoteTemperature & 0xff,
+            temperature >> 8,
+            temperature & 0xff,
         ]
         this.send(
             Buffer.concat([
