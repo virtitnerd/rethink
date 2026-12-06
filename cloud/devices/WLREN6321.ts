@@ -110,10 +110,11 @@ const CLOCK_TAIL_DAY = 5
 const CLOCK_TAIL_SECOND = 6
 const CLOCK_TAIL_AUTO_SYNC = 7
 // HA fills in its own local time, so the oven gets the right zone whatever the server is set to.
-// A remote Bake as the LG app sends it: operation, four zero bytes, setpoint, hours, minutes, then six zero bytes.
+// A remote cook as the LG app sends it: operation, four zero bytes, setpoint, hours, minutes, then six zero bytes.
 // The oven only accepts it while Remote Start is armed on the panel and refuses it otherwise.
 const REMOTE_START_PREFIX = Buffer.from([0xf0, 0x43, 0x20, 0x0b])
-const BAKE_OPERATION = 0x01
+// The start frame carries the same code the panel reports for the mode; only these two have been captured.
+const REMOTE_MODES = Enum.of({ Bake: 0x01, 'Convection Bake': 0x03 })
 const CANCEL_COOK = Buffer.from([0xf0, 0x44, 0x00])
 const MIN_REMOTE_TEMPERATURE = 170
 const MAX_REMOTE_TEMPERATURE = 550
@@ -137,6 +138,7 @@ export default class Device extends AABBDevice {
     // The 12-hour and Auto Time Sync flags of the last status record; unknown until one arrives.
     private clockFlags?: number
     // The Bake the Start button sends, staged in memory like the sibling ovens.
+    private remoteMode: (typeof REMOTE_MODES.options)[number] = 'Bake'
     private remoteTemperature = 350
     private remoteCookMinutes = 30
 
@@ -219,6 +221,15 @@ export default class Device extends AABBDevice {
                         payload_off: 'OFF',
                         name: 'Cooktop On',
                     },
+                    remote_mode: {
+                        platform: 'select',
+                        icon: 'mdi:chef-hat',
+                        unique_id: '$deviceid-remote_mode',
+                        state_topic: '$this/remote_mode',
+                        command_topic: '$this/remote_mode/set',
+                        options: REMOTE_MODES.options,
+                        name: 'Remote Cook Mode',
+                    },
                     remote_temperature: {
                         platform: 'number',
                         device_class: 'temperature',
@@ -231,7 +242,7 @@ export default class Device extends AABBDevice {
                         max: MAX_REMOTE_TEMPERATURE,
                         step: REMOTE_TEMPERATURE_STEP,
                         mode: 'box',
-                        name: 'Remote Bake Temperature',
+                        name: 'Remote Cook Temperature',
                     },
                     remote_cook_time: {
                         platform: 'number',
@@ -245,15 +256,15 @@ export default class Device extends AABBDevice {
                         max: MAX_REMOTE_COOK_MINUTES,
                         step: 1,
                         mode: 'box',
-                        name: 'Remote Bake Cook Time',
+                        name: 'Remote Cook Time',
                     },
-                    remote_start_bake: {
+                    remote_start_cook: {
                         platform: 'button',
                         icon: 'mdi:play-circle-outline',
-                        unique_id: '$deviceid-remote_start_bake',
-                        command_topic: '$this/remote_start_bake/set',
+                        unique_id: '$deviceid-remote_start_cook',
+                        command_topic: '$this/remote_start_cook/set',
                         payload_press: 'PRESS',
-                        name: 'Start Bake',
+                        name: 'Start Cook',
                         availability: [
                             { topic: '$this/availability' },
                             { topic: '$rethink/availability' },
@@ -431,6 +442,7 @@ export default class Device extends AABBDevice {
         this.publishProperty('auto_conversion', current[AUTO_CONVERSION_OFFSET] ? 'ON' : 'OFF')
         this.publishProperty('temperature_adjustment', current.readInt8(TEMPERATURE_ADJUSTMENT_OFFSET))
 
+        this.publishProperty('remote_mode', this.remoteMode)
         this.publishProperty('remote_temperature', this.remoteTemperature)
         this.publishProperty('remote_cook_time', this.remoteCookMinutes)
         this.publishProperty(
@@ -476,11 +488,17 @@ export default class Device extends AABBDevice {
             const [hours, minutes, seconds] = match.slice(1).map(Number)
             if (hours <= MAX_TIMER_HOURS) this.sendTimer(hours, minutes, seconds)
             return
-        } else if (prop === 'remote_temperature' || prop === 'remote_cook_time') {
-            this.stageRemoteBake(prop, mqttValue)
+        } else if (prop === 'remote_mode') {
+            const mode = REMOTE_MODES.options.find((m) => m === mqttValue)
+            if (mode === undefined) return
+            this.remoteMode = mode
+            this.publishProperty(prop, mode)
             return
-        } else if (prop === 'remote_start_bake') {
-            if (mqttValue === 'PRESS') this.sendRemoteBake()
+        } else if (prop === 'remote_temperature' || prop === 'remote_cook_time') {
+            this.stageRemoteCook(prop, mqttValue)
+            return
+        } else if (prop === 'remote_start_cook') {
+            if (mqttValue === 'PRESS') this.sendRemoteCook()
             return
         } else if (prop === 'cancel_cook') {
             if (mqttValue === 'PRESS') this.send(CANCEL_COOK)
@@ -495,7 +513,7 @@ export default class Device extends AABBDevice {
         this.send(Buffer.concat([PREFERENCE_PREFIX, payload]))
     }
 
-    stageRemoteBake(prop: string, mqttValue: string) {
+    stageRemoteCook(prop: string, mqttValue: string) {
         if (!/^\d+$/.test(mqttValue.trim())) return
         const value = Number(mqttValue.trim())
         if (prop === 'remote_temperature') {
@@ -509,9 +527,17 @@ export default class Device extends AABBDevice {
         this.publishProperty(prop, value)
     }
 
-    sendRemoteBake() {
+    sendRemoteCook() {
         const minutes = this.remoteCookMinutes
-        const frame = [BAKE_OPERATION, 0, 0, 0, 0, this.remoteTemperature >> 8, this.remoteTemperature & 0xff]
+        const frame = [
+            REMOTE_MODES.unmap(this.remoteMode)!,
+            0,
+            0,
+            0,
+            0,
+            this.remoteTemperature >> 8,
+            this.remoteTemperature & 0xff,
+        ]
         this.send(
             Buffer.concat([
                 REMOTE_START_PREFIX,
