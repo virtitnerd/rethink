@@ -60,6 +60,13 @@ const PANEL_LOCKED = buf(
 const PANEL_UNLOCKED = buf(
     'AAEC40EC030100000001000000020009000300000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020008000300000000000000000000000000000000001E000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000076BB',
 )
+// The door opened wide and held open, then shut (2026-12-06): only byte 27 bit 0x04 followed it.
+const DOOR_OPEN = buf(
+    'AAEC40EC030100000001000000020008000300000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020008000300000000000000000000000000040000001E000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000073BB',
+)
+const DOOR_SHUT = buf(
+    'AAEC40EC030100000001000000020008000300000000000000000000000000040000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001000000020008000300000000000000000000000000000000001E000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000073BB',
+)
 // Settings in effect while the frames below were captured.
 const SETTINGS = {
     beeper_volume: 'High',
@@ -109,10 +116,10 @@ const CLOCK_FLAGS_12H_MANUAL = buf(
     'AAEC40EC030100000001020000020008000300000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010100000001020000020008000300000000000000000000000000000000001E000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000071BB',
 )
 
-const DOOR_OPEN_IDLE = buf(
+const IDLE_FLAG_8 = buf(
     'AAEC40EC030100000001020000020008000500000000000000000000000000000000001E0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000030100000001020000020008000300000000000000000000000000000000001E00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000007DBB',
 )
-const DOOR_CLOSED_IDLE = buf(
+const IDLE_FLAG_0 = buf(
     'AAEC40EC030100000001020000020008000300000000000000000000000000000000001E00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000301000000010200000200000003000000000000000000000000000000000014000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000041BB',
 )
 const TIMER_ONE_MINUTE = buf(
@@ -203,7 +210,7 @@ describe(MODEL_ID, () => {
             oven_status: 'Idle',
             oven_mode: 'None',
             oven_set_temperature: 'None',
-            oven_door: 'ON',
+            oven_door: 'OFF',
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
@@ -214,12 +221,12 @@ describe(MODEL_ID, () => {
         })
     })
 
-    test('idle with the door open', () => {
-        assert.deepEqual(decode(DOOR_OPEN_IDLE), {
+    test('idle', () => {
+        assert.deepEqual(decode(IDLE_FLAG_8), {
             oven_status: 'Idle',
             oven_mode: 'None',
             oven_set_temperature: 'None',
-            oven_door: 'ON',
+            oven_door: 'OFF',
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
@@ -230,8 +237,13 @@ describe(MODEL_ID, () => {
         })
     })
 
-    test('the door closing is reported', () => {
-        assert.equal(decode(DOOR_CLOSED_IDLE).oven_door, 'OFF')
+    test('the door is read from byte 27', () => {
+        assert.equal(decode(DOOR_OPEN).oven_door, 'ON')
+        assert.equal(decode(DOOR_SHUT).oven_door, 'OFF')
+    })
+
+    test('byte 11 bit 8 does not drive the door', () => {
+        assert.equal(decode(IDLE_FLAG_0).oven_door, 'OFF')
     })
 
     test('a running timer reports its remaining time', () => {
@@ -279,7 +291,7 @@ describe(MODEL_ID, () => {
             oven_status: 'Idle',
             oven_mode: 'None',
             oven_set_temperature: 'None',
-            oven_door: 'ON',
+            oven_door: 'OFF',
             cooktop_on: 'OFF',
             remote_start: 'OFF',
             control_lock: 'OFF',
@@ -314,7 +326,7 @@ describe(MODEL_ID, () => {
 
     test('the current temperature is read while preheating', () => {
         assert.equal(decode(PREHEATING_125).oven_temperature, 125)
-        assert.equal(decode(DOOR_CLOSED_IDLE).oven_temperature, 'None')
+        assert.equal(decode(IDLE_FLAG_0).oven_temperature, 'None')
         assert.equal(decode(PREHEATING_260).oven_temperature, 260)
         const done = decode(PREHEAT_DONE_350)
         assert.deepEqual([done.oven_status, done.oven_temperature, done.oven_set_temperature], ['Cooking', 350, 350])
@@ -323,25 +335,25 @@ describe(MODEL_ID, () => {
     test('a timed cook reports the time left', () => {
         assert.equal(decode(COOK_TIME_SET).cook_time_remaining, '01:00:00')
         assert.equal(decode(COOK_TIME_RUNNING).cook_time_remaining, '00:59:40')
-        assert.equal(decode(DOOR_CLOSED_IDLE).cook_time_remaining, '00:00:00')
+        assert.equal(decode(IDLE_FLAG_0).cook_time_remaining, '00:00:00')
     })
 
     test('the Remote Start button is read from the door flags byte', () => {
         assert.equal(decode(REMOTE_START_ON).remote_start, 'ON')
         assert.equal(decode(REMOTE_START_OFF).remote_start, 'OFF')
-        assert.equal(decode(DOOR_CLOSED_IDLE).remote_start, 'OFF')
+        assert.equal(decode(IDLE_FLAG_0).remote_start, 'OFF')
     })
 
     test('the panel lock is read from the door flags byte', () => {
         assert.equal(decode(PANEL_LOCKED).control_lock, 'ON')
         assert.equal(decode(PANEL_UNLOCKED).control_lock, 'OFF')
-        assert.equal(decode(DOOR_CLOSED_IDLE).control_lock, 'OFF')
+        assert.equal(decode(IDLE_FLAG_0).control_lock, 'OFF')
     })
 
     test('the cooktop flag follows any burner being on', () => {
         assert.equal(decode(COOKTOP_ON).cooktop_on, 'ON')
         assert.equal(decode(COOKTOP_OFF).cooktop_on, 'OFF')
-        assert.equal(decode(DOOR_CLOSED_IDLE).cooktop_on, 'OFF')
+        assert.equal(decode(IDLE_FLAG_0).cooktop_on, 'OFF')
     })
 
     test('the clock flags are read from byte 0', () => {
