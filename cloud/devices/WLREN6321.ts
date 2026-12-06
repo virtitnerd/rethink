@@ -47,6 +47,8 @@ const CONTROL_LOCK_MASK = 0x01
 const COOKTOP_ON_OFFSET = 60
 const STATE_OFFSET = 14
 const MODE_OFFSET = 15
+// A cook started from the app reports its operation with this bit set, as the sibling ovens do.
+const REMOTE_COOK_FLAG = 0x80
 const SET_TEMPERATURE_OFFSET = 21
 // Degrees F as a 16-bit value, climbing in steps of 5 while preheating; 0 when the oven is idle.
 const CURRENT_TEMPERATURE_OFFSET = 23
@@ -70,8 +72,7 @@ const OVEN_STATES = Enum.of({
 })
 const OVEN_MODES = Enum.of({
     None: 0x00,
-    // A cook started from the app reports the operation with bit 0x80 set.
-    Bake: [0x01, 0x81],
+    Bake: 0x01,
     'Convection Bake': 0x03,
     'Convection Roast': 0x04,
     Broil: 0x07,
@@ -400,7 +401,7 @@ export default class Device extends AABBDevice {
     publishStatus(current: Buffer) {
         this.clockFlags = current[CLOCK_FLAGS_OFFSET]
         this.publishProperty('oven_status', this.formatEnum('state', OVEN_STATES, current[STATE_OFFSET]))
-        this.publishProperty('oven_mode', this.formatEnum('mode', OVEN_MODES, current[MODE_OFFSET]))
+        this.publishProperty('oven_mode', this.formatEnum('mode', OVEN_MODES, current[MODE_OFFSET] & ~REMOTE_COOK_FLAG))
 
         const setTemperature = current.readUInt16BE(SET_TEMPERATURE_OFFSET)
         // Zero while no cook is programmed and for modes without a setpoint (Broil, Warm)
