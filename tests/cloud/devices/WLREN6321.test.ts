@@ -534,6 +534,15 @@ describe(MODEL_ID, () => {
         assert.deepEqual([p.oven_mode, p.oven_set_temperature], ['Convection Roast', 325])
     })
 
+    test('Broil Low starts with level 1, inferred from the status byte rather than captured', () => {
+        const { thinq, dev } = makeDevice()
+        thinq.resetRecorder()
+        dev.setProperty('remote_mode', 'Broil Low')
+        dev.setProperty('remote_start_cook', 'PRESS')
+        // The 30 minute default cook time is 0x1E; the level byte follows the operation.
+        assert.equal(hex(thinq.outbox[0]).slice(4, 30), 'F043200B07010000000000001E')
+    })
+
     test('a Broil started from the app reads back with its level', () => {
         const p = decode(REMOTE_BROIL_HIGH_STARTED)
         assert.deepEqual([p.oven_mode, p.oven_status, p.broil_level], ['Broil', 'Cooking', 'High'])
