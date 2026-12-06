@@ -116,13 +116,14 @@ const CLOCK_TAIL_AUTO_SYNC = 7
 // A remote cook as the LG app sends it: operation, four zero bytes, setpoint, hours, minutes, then six zero bytes.
 // The oven only accepts it while Remote Start is armed on the panel and refuses it otherwise.
 const REMOTE_START_PREFIX = Buffer.from([0xf0, 0x43, 0x20, 0x0b])
-// The start frame carries the same code the panel reports for the mode; only these two have been captured.
+// The start frame carries the same code the panel reports for the mode; every mode except Broil Low has been captured.
 const REMOTE_MODES = Enum.of({
     Bake: 0x01,
     'Convection Bake': 0x03,
     'Convection Roast': 0x04,
     'Broil High': 0x07,
     'Broil Low': 0x07,
+    'Air Fry': 0x10,
 })
 // Broil has no setpoint: the start frame carries the level in the byte after the operation instead.
 // Broil High was captured; Broil Low assumes the start level matches the status byte (1), as High does.
